@@ -60,8 +60,16 @@ class Step(BaseModel):
     findings: list[Finding] = Field(description="Only when action is finish")
 
 
+class Check(BaseModel):
+    """One tool call the critic wants made."""
+
+    tool: str
+    argument: str
+    reason: str
+
+
 class Review(BaseModel):
     """The critic's verdict."""
 
     approved: bool
-    gaps: list[str] = Field(description="Specific checks still missing")
+    gaps: list[Check] = Field(description="Tool calls still missing")

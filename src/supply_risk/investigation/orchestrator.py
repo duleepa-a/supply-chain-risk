@@ -9,7 +9,7 @@ MAX_TASKS = 4
 _SYSTEM = """You coordinate a supply chain investigation. Choose the next tasks,
 at most four, for these specialists:
 - impact: what is affected and how long stock lasts
-- supplier_evidence: what documents say about the disrupted company
+- supplier_evidence: what notices and documents say about the disrupted company
 - sourcing: replacement parts and whether they are usable
 Tasks in one round run in parallel, so only give tasks that do not depend on
 each other. Do not send sourcing before a shortage is known. Name the exact
@@ -55,9 +55,20 @@ def accept_tasks(
 
 def tasks_for_gaps(gaps: list[str]) -> list[Task]:
     """Assign missing checks directly if the model proposed nothing new."""
+    owners = {
+        "sourcing": (
+            "Find approved",
+            "Check candidate",
+            "find_substitutes",
+            "check_candidate",
+        ),
+        "supplier_evidence": ("Read notices", "read_notices", "search_documents"),
+    }
     tasks = []
     for gap in gaps[:MAX_TASKS]:
-        sourcing = gap.startswith(("Find approved", "Check candidate"))
-        agent = "sourcing" if sourcing else "impact"
+        agent = next(
+            (name for name, starts in owners.items() if gap.startswith(starts)),
+            "impact",
+        )
         tasks.append(Task(agent=agent, question=gap, reason="required check"))
     return tasks

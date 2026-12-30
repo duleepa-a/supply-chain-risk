@@ -29,11 +29,14 @@ _HALVORSEN = Supplier(
 )
 _CORVID = Supplier("SUP-COR", "Corvid Power Cells", "Porto", "Portugal", 41.15, -8.61)
 
+_AVELINE = Supplier("SUP-AVE", "Aveline Displays", "Brno", "Czechia", 49.2, 16.61)
+
 _KP1_PRICE = SupplierPrice("KP-1", Decimal("142.00"), "USD")
 _KE2_PRICE = SupplierPrice("KE-2", Decimal("61.50"), "USD")
 _LP1_PRICE = SupplierPrice("LP-1", Decimal("149.00"), "USD")
 _HP1_PRICE = SupplierPrice("HP-1", Decimal("163.00"), "USD")
 _CB7_PRICE = SupplierPrice("CB-7", Decimal("28.40"), "USD")
+_AD1_PRICE = SupplierPrice("AD-1", Decimal("54.00"), "USD")
 
 _CONTRACTS = (
     build_contract(
@@ -195,14 +198,47 @@ _OTHER_DOCUMENTS = (
     ),
 )
 
+# The informal email and the formal notice disagree on purpose.
+_CONFLICTING_NOTICES = (
+    Document(
+        id="ORV-EML-007",
+        title="Email: Aveline Displays",
+        category=DocumentCategory.NOTICE,
+        issued_on=date(2024, 4, 2),
+        supplier_id=_AVELINE.id,
+        sections=(
+            Section(
+                "Coating line",
+                "Our coating line stopped this morning. We expect to restart "
+                "in about one week.",
+            ),
+        ),
+    ),
+    Document(
+        id="ORV-NOT-022",
+        title="Formal Notice: Aveline Displays",
+        category=DocumentCategory.NOTICE,
+        issued_on=date(2024, 4, 3),
+        supplier_id=_AVELINE.id,
+        sections=(
+            Section(
+                "Revised estimate",
+                "The damage to the coating line is greater than first "
+                "reported. We now expect deliveries to resume in three weeks.",
+            ),
+        ),
+    ),
+)
+
 ORVANE = TenantData(
     id="orvane",
     name=_NAME,
-    suppliers=(_KESTREL, _LUMORA, _HALVORSEN, _CORVID),
+    suppliers=(_KESTREL, _LUMORA, _HALVORSEN, _CORVID, _AVELINE),
     components=(
         Component("CMP-P1", "Performance processor"),
         Component("CMP-E2", "Efficiency processor"),
         Component("CMP-BAT", "Battery pack"),
+        Component("CMP-SCR", "Display panel"),
     ),
     supplier_parts=(
         SupplierPart("KP-1", _KESTREL.id, "CMP-P1"),
@@ -210,8 +246,16 @@ ORVANE = TenantData(
         SupplierPart("LP-1", _LUMORA.id, "CMP-P1"),
         SupplierPart("HP-1", _HALVORSEN.id, "CMP-P1"),
         SupplierPart("CB-7", _CORVID.id, "CMP-BAT"),
+        SupplierPart("AD-1", _AVELINE.id, "CMP-SCR"),
     ),
-    supplier_prices=(_KP1_PRICE, _KE2_PRICE, _LP1_PRICE, _HP1_PRICE, _CB7_PRICE),
+    supplier_prices=(
+        _KP1_PRICE,
+        _KE2_PRICE,
+        _LP1_PRICE,
+        _HP1_PRICE,
+        _CB7_PRICE,
+        _AD1_PRICE,
+    ),
     products=(
         Product("PRD-PRO14", "Orvane Pro 14"),
         Product("PRD-GO11", "Orvane Go 11"),
@@ -219,6 +263,7 @@ ORVANE = TenantData(
     bom_lines=(
         BomLine("PRD-PRO14", "CMP-P1", 1),
         BomLine("PRD-PRO14", "CMP-BAT", 1),
+        BomLine("PRD-PRO14", "CMP-SCR", 1),
         BomLine("PRD-GO11", "CMP-E2", 1),
         BomLine("PRD-GO11", "CMP-BAT", 1),
     ),
@@ -226,6 +271,7 @@ ORVANE = TenantData(
         StockLevel("CMP-P1", "Rotterdam", 4_200, 600),
         StockLevel("CMP-E2", "Rotterdam", 18_000, 300),
         StockLevel("CMP-BAT", "Rotterdam", 27_000, 900),
+        StockLevel("CMP-SCR", "Rotterdam", 6_000, 600),
     ),
     purchase_orders=(
         PurchaseOrder("PO-5001", "KP-1", 12_600, date(2024, 4, 24)),
@@ -248,5 +294,5 @@ ORVANE = TenantData(
             "CO-1005", "Larkfield Schools", "PRD-GO11", 1_200, date(2024, 4, 18)
         ),
     ),
-    documents=_CONTRACTS + _AUDITS + _OTHER_DOCUMENTS,
+    documents=_CONTRACTS + _AUDITS + _OTHER_DOCUMENTS + _CONFLICTING_NOTICES,
 )

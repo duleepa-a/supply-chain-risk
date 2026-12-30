@@ -16,6 +16,13 @@ def _reply(value: BaseModel) -> ProviderReply:
     return ProviderReply(value.model_dump_json(), 10, 10)
 
 
+def _owner(gap: str) -> str:
+    """Pick the specialist for a missing check."""
+    if "notices" in gap:
+        return "supplier_evidence"
+    return "sourcing" if "substitute" in gap or "candidate" in gap else "impact"
+
+
 def _plan(prompt: str) -> Plan:
     """Start broadly, then give out whatever is still missing."""
     missing = prompt.split("Still missing:\n")[1]
@@ -23,8 +30,7 @@ def _plan(prompt: str) -> Plan:
         questions = [("impact", "Measure the impact"), ("supplier_evidence", "Docs")]
     else:
         questions = [
-            ("sourcing" if "substitute" in gap or "candidate" in gap else "impact", gap)
-            for gap in re.findall(r"^- (.*)$", missing, re.M)
+            (_owner(gap), gap) for gap in re.findall(r"^- (.*)$", missing, re.M)
         ]
     return Plan(tasks=[Task(agent=a, question=q, reason="next") for a, q in questions])
 
@@ -45,6 +51,8 @@ def _step(prompt: str) -> Step:
     if "stock_cover" in tools:
         wanted.append(("trace_impact", company))
         wanted += [("stock_cover", item) for item in components]
+    if "read_notices" in tools:
+        wanted.append(("read_notices", company))
     if "find_substitutes" in tools:
         parts = named or ([] if task.startswith("Check") else affected)
         wanted += [("find_substitutes", part) for part in parts]

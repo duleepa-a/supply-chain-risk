@@ -29,6 +29,8 @@ SCENARIOS: tuple[tuple[str, int, Outcome, list[str]], ...] = (
     ("Eastcliff Substrates", 21, Outcome.ACT, ["HP-1"]),
     ("Corvid Power Cells", 14, Outcome.MONITOR, []),
     ("Corvid Power Cells", 42, Outcome.NEEDS_INFORMATION, []),
+    # Email says one week, formal notice says three.
+    ("Aveline Displays", 7, Outcome.NEEDS_INFORMATION, []),
 )
 
 

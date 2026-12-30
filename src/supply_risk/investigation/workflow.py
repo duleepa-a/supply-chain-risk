@@ -1,5 +1,6 @@
 """The LangGraph workflow: plan, investigate in parallel, review, approve."""
 
+from functools import partial
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -10,8 +11,8 @@ from langgraph.types import Send, interrupt
 
 from supply_risk.access.models import UserContext
 from supply_risk.investigation.agents import SINGLE_AGENT, SPECIALISTS, run_agent
-from supply_risk.investigation.critic import review_request
-from supply_risk.investigation.decision import missing_checks
+from supply_risk.investigation.critic import accept_checks, review_request
+from supply_risk.investigation.decision import missing_checks, short_components
 from supply_risk.investigation.models import Disruption, Mode
 from supply_risk.investigation.orchestrator import (
     accept_tasks,
@@ -19,7 +20,7 @@ from supply_risk.investigation.orchestrator import (
     tasks_for_gaps,
 )
 from supply_risk.investigation.report import build_report
-from supply_risk.investigation.state import State, TaskState
+from supply_risk.investigation.state import State, TaskState, knowledge_size
 from supply_risk.investigation.tools import Toolbox
 from supply_risk.llm.models import Tier
 from supply_risk.llm.service import LanguageModel
@@ -58,6 +59,9 @@ class Nodes:
         )
         tasks = accept_tasks(plan, state.get("completed", []), set(SPECIALISTS))
         tasks = tasks or tasks_for_gaps(state.get("gaps", []))
+        # Looking for replacements is pointless until code sees a shortage.
+        if not short_components(disruption, state.get("facts", {})):
+            tasks = [task for task in tasks if task.agent != "sourcing"]
         return {
             "tasks": [task.model_dump() for task in tasks],
             "round": round_number,
@@ -98,21 +102,38 @@ class Nodes:
     def review(self, state: State, runtime: Runtime[UserContext]) -> dict[str, Any]:
         """Check required facts in code, then ask the critic.
 
-        A single agent gets the same code checks but no critic.
+        A single agent gets the same code checks but no critic. A later round
+        that found nothing new ends the investigation.
         """
         disruption = Disruption.model_validate(state["disruption"])
-        gaps = missing_checks(disruption, state.get("facts", {}))
+        facts = state.get("facts", {})
+        gaps = missing_checks(disruption, facts)
+        known = knowledge_size(state)
+        if state["round"] > 1 and known <= state.get("known", 0):
+            return {"gaps": gaps or state.get("gaps", []), "stalled": True}
+        progress = {"known": known, "stalled": False}
         if gaps or state["mode"] == Mode.SINGLE_AGENT:
-            return {"gaps": gaps}
-        request = review_request(disruption, state, self._critic_tier)
-        verdict = self._model.ask(runtime.context.tenant_id, request)
-        return {"gaps": [] if verdict.approved else verdict.gaps, "model_calls": 1}
+            return progress | {"gaps": gaps}
+
+        user = runtime.context
+        tools = self._toolbox.describe()
+        request = review_request(disruption, state, self._critic_tier, tools)
+        verdict = self._model.ask(user.tenant_id, request)
+        accepted = accept_checks(
+            verdict,
+            state,
+            partial(self._toolbox.can_answer, user),
+            bool(short_components(disruption, facts)),
+        )
+        gaps = [] if verdict.approved else accepted
+        return progress | {"gaps": gaps, "model_calls": 1}
 
     def after_review(self, state: State) -> str:
         """Go round again only if something is missing and limits allow."""
         within_limits = (
             state["round"] < MAX_ROUNDS
             and state.get("model_calls", 0) < MAX_MODEL_CALLS
+            and not state["stalled"]
         )
         return "orchestrate" if state["gaps"] and within_limits else "report"
 

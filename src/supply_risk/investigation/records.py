@@ -17,6 +17,32 @@ class PartSupplier:
     qualified: bool
 
 
+@dataclass(frozen=True, slots=True)
+class Notice:
+    """A disruption notice the user may read."""
+
+    id: str
+    title: str
+    supplier: str
+    content: str
+    chunks: list[str]
+
+
+def notices(conn: Connection) -> list[Notice]:
+    """Return every visible notice with its text."""
+    with conn.cursor(row_factory=class_row(Notice)) as cursor:
+        return cursor.execute(
+            "SELECT d.id, d.title, coalesce(s.name, '') AS supplier, "
+            "string_agg(c.content, ' ' ORDER BY c.position) AS content, "
+            "array_agg(c.document_id || '#' || c.position) AS chunks "
+            "FROM documents AS d "
+            "JOIN chunks AS c ON c.document_id = d.id "
+            "LEFT JOIN suppliers AS s ON s.id = d.supplier_id "
+            "WHERE d.category = 'notice' "
+            "GROUP BY d.id, d.title, s.name ORDER BY d.id"
+        ).fetchall()
+
+
 def part_components(conn: Connection) -> dict[str, str]:
     """Map every supplier part to its component."""
     rows = conn.execute("SELECT id, component_id FROM supplier_parts")

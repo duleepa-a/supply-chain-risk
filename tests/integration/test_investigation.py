@@ -22,7 +22,7 @@ from supply_risk.graph.indexer import GraphIndexer
 from supply_risk.graph.service import GraphService
 from supply_risk.graph.store import GraphStore
 from supply_risk.investigation.factory import create_investigations
-from supply_risk.investigation.models import Disruption, Mode
+from supply_risk.investigation.models import Disruption, Mode, Plan, Task
 from supply_risk.investigation.service import (
     InvestigationService,
     NotAwaitingApprovalError,
@@ -143,11 +143,11 @@ def test_planner_report_has_no_customer_data(service: InvestigationService) -> N
 
 
 def test_idle_agents_cannot_produce_an_outcome(build_service: Factory) -> None:
-    """Without the required checks the code gives up after its limit."""
+    """A round that finds nothing new ends the investigation."""
     idle = build_service(IdleAgents())
     report = idle.start(user(Role.OPERATIONS_MANAGER), EASTCLIFF).report
     assert report["outcome"] == "needs_information"
-    assert report["rounds"] == 4
+    assert report["rounds"] == 2
     assert report["open_questions"]
 
 
@@ -186,6 +186,43 @@ def test_part_codes_and_components_are_not_confused(
     assert not component.facts
     unknown = tools.stock_cover(buyer, EASTCLIFF, "XYZ")
     assert "nothing was checked" in unknown.text
+
+
+class EagerPlanner(ScriptedAgents):
+    """An orchestrator that always asks for sourcing."""
+
+    def generate(
+        self, model: str, system: str, prompt: str, schema: type[BaseModel]
+    ) -> ProviderReply:
+        """Add a sourcing task to every plan."""
+        reply = super().generate(model, system, prompt, schema)
+        if schema is not Plan:
+            return reply
+        plan = Plan.model_validate_json(reply.text)
+        plan.tasks.append(Task(agent="sourcing", question="Replace it", reason="x"))
+        return ProviderReply(plan.model_dump_json(), 10, 10)
+
+
+def test_sourcing_waits_for_a_confirmed_shortage(build_service: Factory) -> None:
+    """Code drops sourcing tasks while stock is sufficient."""
+    service = build_service(EagerPlanner())
+    buyer = user(Role.OPERATIONS_MANAGER)
+    report = service.start(buyer, disruption("Corvid Power Cells", 14)).report
+    assert report["outcome"] == "monitor"
+    assert "sourcing" not in {item["agent"] for item in report["trace"]}
+
+
+@pytest.mark.parametrize("mode", list(Mode))
+def test_conflicting_notices_show_both_cases(
+    service: InvestigationService, mode: Mode
+) -> None:
+    """One week means wait, three weeks means a shortage."""
+    buyer = user(Role.OPERATIONS_MANAGER)
+    report = service.start(buyer, disruption("Aveline Displays", 7), mode).report
+    assert report["outcome"] == "needs_information"
+    cases = {case["days"]: case for case in report["duration_cases"]}
+    assert cases[7]["outcome"] == "monitor"
+    assert cases[21]["sources"] == ["ORV-NOT-022"]
 
 
 def test_only_the_owner_reads_and_decides(service: InvestigationService) -> None:

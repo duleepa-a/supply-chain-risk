@@ -38,9 +38,9 @@ SPECIALISTS = {
         ),
         AgentSpec(
             "supplier_evidence",
-            "You report what company documents say about the disrupted company "
-            "and where they conflict.",
-            ("search_documents", "trace_impact"),
+            "You report what notices and company documents say about the "
+            "disrupted company and where they conflict. Read its notices first.",
+            ("read_notices", "search_documents", "trace_impact"),
         ),
         AgentSpec(
             "sourcing",
@@ -53,8 +53,9 @@ SPECIALISTS = {
 
 SINGLE_AGENT = AgentSpec(
     "single",
-    "You do the whole investigation: trace the company, check stock cover, find "
-    "substitutes for affected parts that will run out, and check each one.",
+    "You do the whole investigation: trace the company, read its notices, check "
+    "stock cover, find substitutes for affected parts that will run out, and "
+    "check each one.",
     tuple(dict.fromkeys(t for spec in SPECIALISTS.values() for t in spec.tools)),
     max_steps=12,
 )
@@ -121,9 +122,7 @@ def _request(
     steps_left: int,
 ) -> LlmRequest[Step]:
     """Build the prompt for an agent's next move."""
-    tools = "\n".join(
-        f"- {name}: {toolbox.tools[name].description}" for name in spec.tools
-    )
+    tools = toolbox.describe(spec.tools)
     history = "\n".join(
         f"[{item['id']}] {item['call']}\n{item['result']}" for item in evidence
     )

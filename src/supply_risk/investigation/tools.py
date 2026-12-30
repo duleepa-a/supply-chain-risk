@@ -8,7 +8,9 @@ from psycopg_pool import ConnectionPool
 
 from supply_risk.access.models import Label, UserContext
 from supply_risk.access.policy import can_read
+from supply_risk.analysis.notices import stated_days
 from supply_risk.analysis.stock import days_of_cover, orders_at_risk, stock_out_date
+from supply_risk.database import audit
 from supply_risk.database.session import user_session
 from supply_risk.graph.names import normalize_name
 from supply_risk.graph.service import GraphService
@@ -52,11 +54,18 @@ class Toolbox:
             ),
             (self.find_substitutes, "part code: approved replacement parts"),
             (self.check_candidate, "part code: qualification and sub-suppliers"),
+            (self.read_notices, "no argument: what notices say about restarting"),
             (self.search_documents, "question: passages from company documents"),
         )
         self.tools = {
             run.__name__: Tool(run.__name__, text, run) for run, text in items
         }
+
+    def describe(self, names: tuple[str, ...] = ()) -> str:
+        """List tools with their descriptions, all of them by default."""
+        return "\n".join(
+            f"- {name}: {self.tools[name].description}" for name in names or self.tools
+        )
 
     def trace_impact(
         self, user: UserContext, disruption: Disruption, company: str
@@ -163,6 +172,42 @@ class Toolbox:
             "shared_with_replaced": shared,
         }
         return Observation(f"{part}: {fact}", {"candidates": {part: fact}})
+
+    def can_answer(self, user: UserContext, name: str, argument: str) -> bool:
+        """Return whether a tool could say anything about an argument."""
+        if name not in self.tools or not argument:
+            return False
+        if name in {"trace_impact", "read_notices", "search_documents"}:
+            return True
+        with user_session(self._pool, user) as conn:
+            components = records.part_components(conn)
+        if name in {"find_substitutes", "check_candidate"}:
+            return argument in components
+        if name == "orders_at_risk" and not can_read(user.role, Label.CUSTOMER):
+            return False
+        return _component_of(argument, components) is not None
+
+    def read_notices(
+        self, user: UserContext, disruption: Disruption, argument: str
+    ) -> Observation:
+        """Report what notices about the disrupted company state."""
+        company = normalize_name(disruption.company)
+        with user_session(self._pool, user) as conn:
+            found = [
+                notice
+                for notice in records.notices(conn)
+                if company in normalize_name(f"{notice.title} {notice.supplier}")
+            ]
+            chunks = [chunk for notice in found for chunk in notice.chunks]
+            detail = {"subject": disruption.company, "chunks": chunks}
+            audit.record(conn, user, "read_notices", detail)
+        days = {notice.id: stated_days(notice.content) for notice in found}
+        facts = {
+            "notices_read": {disruption.company: True},
+            "notice_days": {key: value for key, value in days.items() if value},
+        }
+        text = "\n".join(f"({n.id}) {n.title}: {n.content}" for n in found)
+        return Observation(text or "No notices found", facts)
 
     def search_documents(
         self, user: UserContext, disruption: Disruption, question: str

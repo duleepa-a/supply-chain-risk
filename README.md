@@ -6,7 +6,7 @@ hidden supplier dependencies, and recommends options with evidence.
 All companies, people and documents in this project are synthetic.
 
 **Status:** phase 4 of 7. Access rules, search, uploads, the audit log, the
-knowledge graph and the investigation agents work. On the current three
+knowledge graph and the investigation agents work. On the current four
 scenarios the multi-agent workflow is **no more accurate than a single
 agent** and costs far more (see [Agent comparison](#agent-comparison)).
 
@@ -153,6 +153,11 @@ exist, a critic challenges the findings, and a person approves the result.
 - Agents propose; code decides the outcome from tool results.
 - Every tool runs with the user's permissions, which are never in model input.
 - A finding that cites no real tool call is dropped.
+- Sourcing runs only after code confirms a shortage.
+- The critic may only ask for a new tool call that a tool can answer.
+- A later round that finds nothing new ends the investigation.
+- If notices and the user claim different delays and the results differ, the
+  report shows each case and leaves the choice to a person.
 - State is saved in PostgreSQL, so approval can happen later.
 
 | Endpoint | Does |
@@ -168,24 +173,28 @@ with `gemini-3.1-flash-lite`:
 
 | Scenario | Multi-agent | Single agent |
 |---|---|---|
-| Eastcliff, 21 days (act) | correct, 30 calls | correct, 12 calls |
-| Corvid, 14 days (monitor) | correct, 41 calls | correct, 3 calls |
-| Corvid, 42 days (needs information) | correct, 31 calls | correct, 4 calls |
+| Eastcliff, 21 days (act) | correct, 33 calls | correct, 11 calls |
+| Corvid, 14 days (monitor) | correct, 13 calls | correct, 5 calls |
+| Corvid, 42 days (needs information) | correct, 25 calls | correct, 5 calls |
+| Aveline, conflicting notices (needs information) | correct, 27 calls | correct, 6 calls |
 
-Both modes get the same tools and the same code completeness checks. Read this
-with care:
+"Correct" means the outcome and recommended parts matched. Both modes get the
+same tools and the same code completeness checks. Read this with care:
 
-- The scenarios were also used to find and fix faults, so they are not a fair
-  test set.
-- The critic approved none of the three multi-agent runs. Each stopped at the
-  four-round limit, asking for checks that changed no outcome.
-- The orchestrator sent the sourcing agent out even when stock was sufficient.
+- One run of four small scenarios, three of which were also used to find and
+  fix faults.
+- A single agent is enough here because code enforces the checks and makes the
+  decision, which leaves the workflow little to add.
+- The critic still did not approve three of the four multi-agent runs; they
+  stopped at the four-round limit.
 
 ### Known limits
 
 - A citation proves a tool call happened, **not that it supports the
-  statement**. One single-agent run wrongly called a sub-supplier the "sole
-  supplier" of two parts. The outcome comes from code and was unaffected.
+  statement**. Reports have contained wrong statements, such as describing our
+  own stock as the supplier's. The outcome comes from code and is unaffected.
+- Notice delays are read by a pattern: "restart" or "resume", then a number of
+  days or weeks. Other wordings are missed.
 - The model call limit (30) is checked between rounds, so a run can pass it.
 - If Gemini stays unavailable after three retries, the investigation fails.
 - Supplier capacity and price are not verified.

@@ -7,6 +7,7 @@ from supply_risk.access.policy import can_read
 from supply_risk.investigation.decision import (
     assess_candidates,
     decide,
+    duration_cases,
     missing_checks,
 )
 from supply_risk.investigation.models import Disruption
@@ -27,6 +28,7 @@ def build_report(state: State, role: Role) -> dict[str, Any]:
     return {
         "outcome": outcome.value,
         "recommended_parts": recommended,
+        "duration_cases": duration_cases(disruption, facts),
         "rejected_parts": {
             part: reasons
             for part, reasons in assess_candidates(facts).items()
@@ -36,7 +38,9 @@ def build_report(state: State, role: Role) -> dict[str, Any]:
         "stock": facts.get("stock", {}),
         "orders_at_risk": facts.get("orders_at_risk", {}),
         "findings": state.get("findings", []),
-        "open_questions": missing_checks(disruption, facts) + state.get("gaps", []),
+        "open_questions": list(
+            dict.fromkeys(missing_checks(disruption, facts) + state.get("gaps", []))
+        ),
         "not_assessed": not_assessed,
         "evidence": sorted(state.get("evidence", []), key=lambda item: item["id"]),
         "trace": state.get("completed", []),
