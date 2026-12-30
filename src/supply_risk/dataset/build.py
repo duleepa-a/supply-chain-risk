@@ -7,6 +7,7 @@ from pathlib import Path
 import psycopg
 
 from supply_risk.config import BuildSettings
+from supply_risk.database.checkpoints import recreate_checkpoints
 from supply_risk.database.migrate import recreate_schema
 from supply_risk.dataset.consistency import find_problems
 from supply_risk.dataset.documents.pdf import render_pdf
@@ -75,6 +76,7 @@ def load_database(settings: BuildSettings) -> None:
                 embedder,
                 settings.build_dir / "documents" / tenant.id,
             )
+    recreate_checkpoints(settings.admin_conninfo)
 
 
 def main() -> None:

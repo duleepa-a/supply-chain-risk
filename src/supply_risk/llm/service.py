@@ -16,9 +16,10 @@ from supply_risk.llm.models import (
     TemporaryLlmError,
     Tier,
 )
+from supply_risk.llm.quota import DailyQuota
 from supply_risk.llm.replay import ReplayStore
 
-RETRY_DELAYS = (5.0, 20.0)
+RETRY_DELAYS = (5.0, 20.0, 60.0)
 
 Recorder = Callable[[str, CallRecord], None]
 
@@ -44,6 +45,7 @@ class LanguageModel:
         replay: ReplayStore,
         recorder: Recorder,
         sleep: Callable[[float], None] = time.sleep,
+        quota: DailyQuota | None = None,
     ) -> None:
         self._provider = provider
         self._models = models
@@ -51,6 +53,7 @@ class LanguageModel:
         self._replay = replay
         self._recorder = recorder
         self._sleep = sleep
+        self._quota = quota
 
     def ask[T: BaseModel](self, tenant_id: str, request: LlmRequest[T]) -> T:
         """Return a validated reply, from disk when possible."""
@@ -95,6 +98,8 @@ class LanguageModel:
         """
         waited = 0.0
         for delay in (*RETRY_DELAYS, None):
+            if self._quota:
+                self._quota.take(model)
             waited += self._limiters[request.tier].wait()
             started = time.perf_counter()
             try:

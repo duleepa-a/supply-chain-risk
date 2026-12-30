@@ -87,11 +87,11 @@ def test_temporary_failures_are_retried(tmp_path: Path) -> None:
 
 
 def test_retries_are_limited(tmp_path: Path) -> None:
-    """After three failures the error reaches the caller."""
-    provider = ScriptedProvider(*[TemporaryLlmError("busy")] * 3)
+    """After four failures the error reaches the caller."""
+    provider = ScriptedProvider(*[TemporaryLlmError("busy")] * 4)
     with pytest.raises(TemporaryLlmError):
         make_model(provider, tmp_path, []).ask("a", REQUEST)
-    assert provider.calls == 3
+    assert provider.calls == 4
 
 
 def test_bad_reply_is_not_saved(tmp_path: Path) -> None:

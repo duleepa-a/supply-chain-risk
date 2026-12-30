@@ -6,14 +6,25 @@ from importlib.resources import files
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
+from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 
-from supply_risk.api.routes import audit, auth, documents, graph, operations, search
+from supply_risk.api.routes import (
+    audit,
+    auth,
+    documents,
+    graph,
+    investigations,
+    operations,
+    search,
+)
 from supply_risk.config import ApiSettings
+from supply_risk.database.checkpoints import checkpoint_pool
 from supply_risk.graph.connect import create_driver
 from supply_risk.graph.indexer import GraphIndexer
 from supply_risk.graph.service import GraphService
 from supply_risk.graph.store import GraphStore
+from supply_risk.investigation.factory import create_investigations
 from supply_risk.knowledge.embeddings import LocalEmbedder
 from supply_risk.knowledge.reranking import LocalReranker
 from supply_risk.knowledge.search import SearchService
@@ -33,6 +44,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         with (
             ConnectionPool(app_settings.app_conninfo, open=False) as pool,
             create_driver(app_settings) as driver,
+            checkpoint_pool(app_settings.app_conninfo) as saved,
         ):
             pool.wait(timeout=10)
             app.state.settings = app_settings
@@ -42,9 +54,17 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             store = GraphStore(driver, app_settings.graph_namespace)
             app.state.graph = GraphService(pool, store)
             app.state.indexer = None
+            app.state.investigations = None
             if app_settings.gemini_api_key.get_secret_value():
                 model = create_language_model(app_settings, pool)
                 app.state.indexer = GraphIndexer(pool, store, model)
+                app.state.investigations = create_investigations(
+                    pool,
+                    app.state.graph,
+                    app.state.search,
+                    model,
+                    PostgresSaver(saved),
+                )
             yield
 
     app = FastAPI(title="Supply Chain Risk Intelligence", lifespan=lifespan)
@@ -54,6 +74,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.include_router(documents.router)
     app.include_router(audit.router)
     app.include_router(graph.router)
+    app.include_router(investigations.router)
 
     page = (files("supply_risk.api") / "static" / "index.html").read_text("utf-8")
 

@@ -5,9 +5,10 @@ hidden supplier dependencies, and recommends options with evidence.
 
 All companies, people and documents in this project are synthetic.
 
-**Status:** phase 3 of 7. Access rules, search, uploads, the audit log and
-the knowledge graph work. Search returns passages and the graph returns
-dependency paths, not written answers. The agents are not built yet.
+**Status:** phase 4 of 7. Access rules, search, uploads, the audit log, the
+knowledge graph and the investigation agents work. On the current three
+scenarios the multi-agent workflow is **no more accurate than a single
+agent** and costs far more (see [Agent comparison](#agent-comparison)).
 
 ## Quick start (Windows, Git Bash)
 
@@ -47,6 +48,7 @@ src/supply_risk/
   llm/          model client: saved replies, rate limits, retries, usage
   graph/        fact extraction, matching and dependency queries
   dataset/      synthetic companies, PDFs and the answer key
+  investigation/  agents, workflow, limits, decision rules and reports
   evaluation/   measured comparisons
   api/          HTTP endpoints and the demo page
 tests/
@@ -59,7 +61,6 @@ Added in later phases:
 | Package | Responsibility | Phase |
 |---|---|---|
 | `llm/` routing | Choosing a small or large model per task | 6 |
-| `investigation/` | Workflow, shared state, limits and agents | 4 |
 | `mcp_servers/` | Operations, knowledge and world events | 5 |
 | `caching/` | Semantic cache | 6 |
 
@@ -142,6 +143,52 @@ First run, with `gemini-3.1-flash-lite`:
 This is a smoke test, not evidence: one run, 12 short documents and 4
 questions written by the same author as the data. SQL fails the sub-supplier
 questions by design, because no table holds those links.
+
+## Investigations
+
+An orchestrator hands tasks to three specialists (impact, supplier evidence,
+sourcing), which run in parallel. Code then checks that the required facts
+exist, a critic challenges the findings, and a person approves the result.
+
+- Agents propose; code decides the outcome from tool results.
+- Every tool runs with the user's permissions, which are never in model input.
+- A finding that cites no real tool call is dropped.
+- State is saved in PostgreSQL, so approval can happen later.
+
+| Endpoint | Does |
+|---|---|
+| `POST /investigations?mode=multi_agent` | Runs until approval is needed |
+| `GET /investigations/{id}` | Returns the report |
+| `POST /investigations/{id}/decision` | Approves or rejects it |
+
+### Agent comparison
+
+Run `python -m supply_risk.evaluation.agents` after `build-graph`. Single run
+with `gemini-3.1-flash-lite`:
+
+| Scenario | Multi-agent | Single agent |
+|---|---|---|
+| Eastcliff, 21 days (act) | correct, 30 calls | correct, 12 calls |
+| Corvid, 14 days (monitor) | correct, 41 calls | correct, 3 calls |
+| Corvid, 42 days (needs information) | correct, 31 calls | correct, 4 calls |
+
+Both modes get the same tools and the same code completeness checks. Read this
+with care:
+
+- The scenarios were also used to find and fix faults, so they are not a fair
+  test set.
+- The critic approved none of the three multi-agent runs. Each stopped at the
+  four-round limit, asking for checks that changed no outcome.
+- The orchestrator sent the sourcing agent out even when stock was sufficient.
+
+### Known limits
+
+- A citation proves a tool call happened, **not that it supports the
+  statement**. One single-agent run wrongly called a sub-supplier the "sole
+  supplier" of two parts. The outcome comes from code and was unaffected.
+- The model call limit (30) is checked between rounds, so a run can pass it.
+- If Gemini stays unavailable after three retries, the investigation fails.
+- Supplier capacity and price are not verified.
 
 ## Checks
 

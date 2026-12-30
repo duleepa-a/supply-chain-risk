@@ -52,6 +52,8 @@ class GraphSettings(DatabaseSettings):
     large_model: str = "gemini-3.8-flash"
     small_requests_per_minute: int = Field(default=10, gt=0)
     large_requests_per_minute: int = Field(default=4, gt=0)
+    small_requests_per_day: int = Field(default=480, gt=0)
+    large_requests_per_day: int = Field(default=18, gt=0)
     llm_cache_dir: Path = Path(".llm_cache")
 
 

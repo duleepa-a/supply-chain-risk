@@ -1,12 +1,13 @@
 """Google Gemini provider. No other module imports the Google library."""
 
+import httpx2
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
 
 from supply_risk.llm.models import LlmError, ProviderReply, TemporaryLlmError
 
-_TIMEOUT_MS = 40_000
+_TIMEOUT_MS = 90_000
 _TEMPORARY_CODES = {429, 500, 502, 503, 504}
 
 
@@ -41,7 +42,7 @@ class GeminiProvider:
         except errors.APIError as error:
             kind = TemporaryLlmError if error.code in _TEMPORARY_CODES else LlmError
             raise kind(f"Gemini error {error.code}: {error.message}") from error
-        except OSError as error:
+        except (httpx2.TransportError, OSError) as error:
             raise TemporaryLlmError("Could not reach Gemini") from error
 
         usage = response.usage_metadata

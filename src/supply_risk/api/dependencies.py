@@ -15,6 +15,7 @@ from supply_risk.config import ApiSettings
 from supply_risk.database.session import user_session
 from supply_risk.graph.indexer import GraphIndexer
 from supply_risk.graph.service import GraphService
+from supply_risk.investigation.service import InvestigationService
 from supply_risk.knowledge.search import SearchService
 from supply_risk.knowledge.uploads import DocumentService
 
@@ -120,3 +121,16 @@ def get_graph_indexer(request: Request) -> GraphIndexer | None:
 
 Graphs = Annotated[GraphService, Depends(get_graph_service)]
 Indexer = Annotated[GraphIndexer | None, Depends(get_graph_indexer)]
+
+
+def get_investigations(request: Request) -> InvestigationService:
+    """Return the investigation service, if a model is configured."""
+    service: InvestigationService | None = request.app.state.investigations
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "No language model is configured"
+        )
+    return service
+
+
+Investigations = Annotated[InvestigationService, Depends(get_investigations)]
