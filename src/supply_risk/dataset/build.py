@@ -14,6 +14,7 @@ from supply_risk.dataset.loader import load_tenant
 from supply_risk.dataset.scenarios import SCENARIOS
 from supply_risk.dataset.tenants.orvane import ORVANE
 from supply_risk.dataset.tenants.tessmark import TESSMARK
+from supply_risk.knowledge.embeddings import LocalEmbedder
 
 TENANTS = {tenant.id: tenant for tenant in (ORVANE, TESSMARK)}
 
@@ -59,11 +60,21 @@ def write_answer_key(path: Path) -> None:
 
 
 def load_database(settings: BuildSettings) -> None:
-    """Recreate the schema and load every tenant in one transaction."""
+    """Recreate the schema and load every tenant in one transaction.
+
+    The PDFs must already be written.
+    """
+    embedder = LocalEmbedder(settings.model_dir)
     with psycopg.connect(settings.admin_conninfo) as conn:
         recreate_schema(conn, settings.db_app_password.get_secret_value())
         for tenant in TENANTS.values():
-            load_tenant(conn, tenant, settings.demo_password.get_secret_value())
+            load_tenant(
+                conn,
+                tenant,
+                settings.demo_password.get_secret_value(),
+                embedder,
+                settings.build_dir / "documents" / tenant.id,
+            )
 
 
 def main() -> None:

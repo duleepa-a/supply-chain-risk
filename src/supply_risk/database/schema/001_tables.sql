@@ -110,3 +110,33 @@ CREATE TABLE documents (
     PRIMARY KEY (tenant_id, id),
     FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers
 );
+
+-- One searchable piece of a document section, with its own label.
+CREATE TABLE chunks (
+    tenant_id   text NOT NULL,
+    document_id text NOT NULL,
+    position    integer NOT NULL,
+    title       text NOT NULL,
+    section     text NOT NULL,
+    content     text NOT NULL,
+    label       text NOT NULL,
+    rule_label  text,
+    embedding   vector(384) NOT NULL,
+    search      tsvector GENERATED ALWAYS AS (
+        to_tsvector('english', title || ' ' || section || ' ' || content)
+    ) STORED,
+    PRIMARY KEY (tenant_id, document_id, position),
+    FOREIGN KEY (tenant_id, document_id) REFERENCES documents ON DELETE CASCADE
+);
+
+CREATE INDEX chunks_search ON chunks USING gin (search);
+
+CREATE TABLE audit_log (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    tenant_id  text NOT NULL,
+    user_email text NOT NULL,
+    role       text NOT NULL,
+    action     text NOT NULL,
+    detail     jsonb NOT NULL
+);

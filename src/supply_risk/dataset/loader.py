@@ -1,7 +1,8 @@
-"""Loads tenant data into the database."""
+"""Loads tenant records and documents into the database."""
 
 from collections.abc import Sequence
 from dataclasses import astuple, fields
+from pathlib import Path
 from typing import Any
 
 from psycopg import Connection, sql
@@ -10,6 +11,9 @@ from supply_risk.access.models import Role
 from supply_risk.access.passwords import hash_password
 from supply_risk.dataset.models import TenantData
 from supply_risk.domain.documents import Document
+from supply_risk.knowledge.embeddings import Embedder
+from supply_risk.knowledge.ingestion import index_pdf
+from supply_risk.knowledge.store import DocumentInfo
 
 # Parents come before children so foreign keys are satisfied.
 _RECORD_TABLES = (
@@ -25,7 +29,13 @@ _RECORD_TABLES = (
 )
 
 
-def load_tenant(conn: Connection, tenant: TenantData, demo_password: str) -> None:
+def load_tenant(
+    conn: Connection,
+    tenant: TenantData,
+    demo_password: str,
+    embedder: Embedder,
+    pdf_folder: Path,
+) -> None:
     """Insert one company with its users, records and documents."""
     conn.execute(
         "INSERT INTO tenants (id, name) VALUES (%s, %s)", [tenant.id, tenant.name]
@@ -33,7 +43,9 @@ def load_tenant(conn: Connection, tenant: TenantData, demo_password: str) -> Non
     _insert_users(conn, tenant.id, demo_password)
     for table in _RECORD_TABLES:
         _insert_records(conn, table, tenant.id, getattr(tenant, table))
-    _insert_documents(conn, tenant.id, tenant.documents)
+    for document in tenant.documents:
+        data = (pdf_folder / document.file_name).read_bytes()
+        index_pdf(conn, embedder, tenant.id, _describe(document), data)
 
 
 def _insert_users(conn: Connection, tenant_id: str, password: str) -> None:
@@ -66,27 +78,14 @@ def _insert_records(
         cursor.executemany(query, [(tenant_id, *astuple(item)) for item in records])
 
 
-def _insert_documents(
-    conn: Connection, tenant_id: str, documents: Sequence[Document]
-) -> None:
-    """Insert document details. The text itself is indexed separately."""
-    rows = [
-        (
-            tenant_id,
-            item.id,
-            item.title,
-            item.category,
-            item.label,
-            item.supplier_id,
-            item.issued_on,
-            item.file_name,
-        )
-        for item in documents
-    ]
-    with conn.cursor() as cursor:
-        cursor.executemany(
-            "INSERT INTO documents (tenant_id, id, title, category, label, "
-            "supplier_id, issued_on, file_name) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            rows,
-        )
+def _describe(document: Document) -> DocumentInfo:
+    """Return the details stored beside a document's chunks."""
+    return DocumentInfo(
+        id=document.id,
+        title=document.title,
+        category=document.category.value,
+        label=document.label.value,
+        supplier_id=document.supplier_id,
+        issued_on=document.issued_on,
+        file_name=document.file_name,
+    )

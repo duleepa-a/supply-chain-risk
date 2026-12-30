@@ -2,12 +2,18 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib.resources import files
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 
-from supply_risk.api.routes import auth, operations
+from supply_risk.api.routes import audit, auth, documents, operations, search
 from supply_risk.config import ApiSettings
+from supply_risk.knowledge.embeddings import LocalEmbedder
+from supply_risk.knowledge.reranking import LocalReranker
+from supply_risk.knowledge.search import SearchService
+from supply_risk.knowledge.uploads import DocumentService
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
@@ -16,14 +22,29 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """Open the connection pool on start and close it on stop."""
+        """Load the models and open the pool, then close it on stop."""
+        embedder = LocalEmbedder(app_settings.model_dir)
+        reranker = LocalReranker(app_settings.model_dir)
         with ConnectionPool(app_settings.app_conninfo, open=False) as pool:
             pool.wait(timeout=10)
             app.state.settings = app_settings
             app.state.pool = pool
+            app.state.search = SearchService(pool, embedder, reranker)
+            app.state.documents = DocumentService(pool, embedder)
             yield
 
     app = FastAPI(title="Supply Chain Risk Intelligence", lifespan=lifespan)
     app.include_router(auth.router)
     app.include_router(operations.router)
+    app.include_router(search.router)
+    app.include_router(documents.router)
+    app.include_router(audit.router)
+
+    page = (files("supply_risk.api") / "static" / "index.html").read_text("utf-8")
+
+    @app.get("/", include_in_schema=False)
+    def read_page() -> HTMLResponse:
+        """Serve the demo page."""
+        return HTMLResponse(page)
+
     return app

@@ -12,7 +12,7 @@ from psycopg_pool import ConnectionPool
 from supply_risk.access.models import Role
 from supply_risk.api.app import create_app
 from supply_risk.config import ApiSettings, BuildSettings
-from supply_risk.dataset.build import load_database
+from supply_risk.dataset.build import load_database, write_documents
 
 TEST_DATABASE = "supply_risk_test"
 
@@ -28,7 +28,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="session")
-def build_settings() -> BuildSettings:
+def build_settings(tmp_path_factory: pytest.TempPathFactory) -> BuildSettings:
     """Create the test database, load it, and return its settings."""
     main_settings = BuildSettings()
     with psycopg.connect(main_settings.admin_conninfo, autocommit=True) as conn:
@@ -36,7 +36,9 @@ def build_settings() -> BuildSettings:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
         conn.execute(sql.SQL("CREATE DATABASE {}").format(name))
 
-    settings = BuildSettings(db_name=TEST_DATABASE)
+    build_dir = tmp_path_factory.mktemp("build")
+    settings = BuildSettings(db_name=TEST_DATABASE, build_dir=build_dir)
+    write_documents(build_dir / "documents")
     load_database(settings)
     return settings
 

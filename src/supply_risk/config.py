@@ -22,6 +22,7 @@ class DatabaseSettings(BaseSettings):
     db_port: int = 5433
     db_name: str = "supply_risk"
     db_app_password: SecretStr
+    model_dir: Path = Path(".models")
 
     @property
     def app_conninfo(self) -> str:

@@ -17,7 +17,9 @@ def user_session(pool: ConnectionPool, user: UserContext) -> Iterator[Connection
     with pool.connection() as conn, conn.transaction():
         conn.execute(
             "SELECT set_config('app.tenant_id', %s, true), "
-            "set_config('app.allowed_labels', %s, true)",
-            [user.tenant_id, labels],
+            "set_config('app.allowed_labels', %s, true), "
+            "set_config('app.user_email', %s, true), "
+            "set_config('app.role', %s, true)",
+            [user.tenant_id, labels, user.email, user.role.value],
         )
         yield conn

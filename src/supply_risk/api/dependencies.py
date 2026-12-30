@@ -8,11 +8,13 @@ from fastapi.security import OAuth2PasswordBearer
 from psycopg import Connection
 from psycopg_pool import ConnectionPool
 
-from supply_risk.access.models import Label, UserContext
+from supply_risk.access.models import Label, Role, UserContext
 from supply_risk.access.policy import can_read
 from supply_risk.access.tokens import InvalidTokenError, read_token
 from supply_risk.config import ApiSettings
 from supply_risk.database.session import user_session
+from supply_risk.knowledge.search import SearchService
+from supply_risk.knowledge.uploads import DocumentService
 
 _bearer = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -73,3 +75,30 @@ def require_label(label: Label) -> Callable[[UserContext], None]:
             )
 
     return check
+
+
+def require_role(role: Role) -> Callable[[UserContext], None]:
+    """Build a check that allows only one role."""
+
+    def check(user: CurrentUser) -> None:
+        """Refuse the request for any other role."""
+        if user.role is not role:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Only for {role}")
+
+    return check
+
+
+def get_search_service(request: Request) -> SearchService:
+    """Return the shared search service."""
+    service: SearchService = request.app.state.search
+    return service
+
+
+def get_document_service(request: Request) -> DocumentService:
+    """Return the shared document service."""
+    service: DocumentService = request.app.state.documents
+    return service
+
+
+Searches = Annotated[SearchService, Depends(get_search_service)]
+Documents = Annotated[DocumentService, Depends(get_document_service)]

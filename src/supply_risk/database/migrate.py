@@ -12,6 +12,7 @@ def recreate_schema(conn: Connection, app_password: str) -> None:
     schema = sql.Identifier(DB_SCHEMA)
     conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(schema))
     conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+    conn.execute(sql.SQL("CREATE EXTENSION vector SCHEMA {}").format(schema))
     _ensure_app_user(conn, app_password)
     _run_schema_files(conn)
 

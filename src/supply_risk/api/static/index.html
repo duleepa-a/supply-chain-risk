@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supply Chain Risk Intelligence</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+    input, select, button { font: inherit; padding: .4rem; }
+    article { border: 1px solid #ccc; border-radius: 6px; padding: .75rem; margin-bottom: .5rem; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Supply Chain Risk Intelligence</h1>
+  <p id="status" role="status">Log in to begin.</p>
+
+  <form id="login">
+    <input name="username" placeholder="role@tenant.example" size="34" required>
+    <input name="password" type="password" placeholder="Password" required>
+    <button>Log in</button>
+  </form>
+
+  <h2>Search documents</h2>
+  <form id="search">
+    <input name="question" placeholder="What are Kestrel's late-delivery terms?" size="48" required>
+    <button>Search</button>
+  </form>
+  <div id="results"></div>
+
+  <h2>Upload a PDF</h2>
+  <form id="upload">
+    <input name="file" type="file" accept="application/pdf" required>
+    <input name="title" placeholder="Title" minlength="3" required>
+    <select name="category">
+      <option value="notice">Notice</option>
+      <option value="contract">Contract</option>
+      <option value="audit">Audit</option>
+      <option value="certificate">Certificate</option>
+      <option value="engineering_note">Engineering note</option>
+      <option value="policy">Policy</option>
+    </select>
+    <select name="label">
+      <option value="">No label (needs review)</option>
+      <option value="general">General</option>
+      <option value="pricing">Pricing and contracts</option>
+      <option value="customer">Customer orders</option>
+    </select>
+    <button>Upload</button>
+  </form>
+
+  <script>
+    let token = "";
+    const status = document.getElementById("status");
+    const results = document.getElementById("results");
+
+    async function call(url, options = {}) {
+      options.headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const response = await fetch(url, options);
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof body.detail === "string" ? body.detail : "Request failed");
+      }
+      return body;
+    }
+
+    function onSubmit(id, action) {
+      document.getElementById(id).addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          await action(new FormData(event.target));
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      });
+    }
+
+    function card(passage) {
+      const article = document.createElement("article");
+      for (const [tag, text] of [
+        ["strong", `${passage.title} > ${passage.section}`],
+        ["p", passage.content],
+        ["small", `${passage.citation_id} | ${passage.label}`],
+      ]) {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        article.append(element);
+      }
+      return article;
+    }
+
+    onSubmit("login", async (form) => {
+      token = "";
+      results.replaceChildren();
+      const body = await call("/auth/login", { method: "POST", body: new URLSearchParams(form) });
+      token = body.access_token;
+      const me = await call("/auth/me");
+      status.textContent = `${me.email} can read: ${me.labels.join(", ")}`;
+    });
+
+    onSubmit("search", async (form) => {
+      const passages = await call(`/search?${new URLSearchParams(form)}`);
+      results.replaceChildren(...passages.map(card));
+      status.textContent = `${passages.length} passages`;
+    });
+
+    onSubmit("upload", async (form) => {
+      if (!form.get("label")) form.delete("label");
+      const body = await call("/documents", { method: "POST", body: form });
+      status.textContent = `Uploaded ${body.document_id} as ${body.label}`;
+    });
+  </script>
+</body>
+</html>

@@ -9,18 +9,20 @@ description = "Multi-agent supply chain disruption investigation platform"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.170,<1",
+    "fastembed>=0.7",
     "fpdf2>=2.9,<3",
     "psycopg[binary,pool]>=3.3,<4",
     "pwdlib[argon2]>=0.4,<1",
     "pydantic>=2.14,<3",
     "pydantic-settings>=2.16,<3",
+    "pypdf>=7,<8",
     "pyjwt>=2.15,<3",
     "python-multipart>=0.0.20",
     "uvicorn>=0.58,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["httpx2", "mypy", "pypdf", "pytest", "ruff"]
+dev = ["httpx2", "mypy", "pytest", "ruff"]
 
 [project.scripts]
 build-data = "supply_risk.dataset.build:main"
@@ -29,7 +31,7 @@ build-data = "supply_risk.dataset.build:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-supply_risk = ["database/schema/*.sql", "py.typed"]
+supply_risk = ["database/schema/*.sql", "api/static/*.html", "py.typed"]
 
 [tool.ruff]
 line-length = 88

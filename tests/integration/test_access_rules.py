@@ -19,6 +19,7 @@ TABLE_LABELS = {
     "stock_levels": Label.GENERAL,
     "purchase_orders": Label.GENERAL,
     "documents": Label.GENERAL,
+    "chunks": Label.GENERAL,
     "supplier_prices": Label.PRICING,
     "customer_orders": Label.CUSTOMER,
 }
@@ -65,7 +66,8 @@ def test_every_table_is_covered(pool: ConnectionPool) -> None:
     """
     with pool.connection() as conn:
         tables = dict(conn.execute(query, [DB_SCHEMA]).fetchall())
-    assert set(tables) == set(TABLE_LABELS)
+    # The audit log has its own rule: administrators only.
+    assert set(tables) == {*TABLE_LABELS, "audit_log"}
     assert all(tables.values())
 
 
@@ -75,6 +77,10 @@ def test_every_table_is_covered(pool: ConnectionPool) -> None:
         "SELECT * FROM users",
         "SELECT * FROM tenants",
         "DELETE FROM stock_levels",
+        "DELETE FROM chunks",
+        "UPDATE chunks SET label = 'general'",
+        "DELETE FROM audit_log",
+        "UPDATE audit_log SET user_email = 'x'",
         "UPDATE documents SET label = 'general'",
         "ALTER TABLE customer_orders DISABLE ROW LEVEL SECURITY",
     ],
@@ -87,3 +93,32 @@ def test_forbidden_statements_fail(pool: ConnectionPool, statement: str) -> None
         user_session(pool, user) as conn,
     ):
         conn.execute(statement)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO documents (tenant_id, id, title, category, label, issued_on, "
+        "file_name) VALUES ('tessmark', 'X', 'X', 'notice', 'general', now(), 'x')",
+        "INSERT INTO audit_log (tenant_id, user_email, role, action, detail) "
+        "VALUES ('orvane', 'someone@else', 'operations_manager', 'search', '{}')",
+    ],
+)
+def test_cannot_write_as_someone_else(pool: ConnectionPool, statement: str) -> None:
+    """Writes for another tenant or user are blocked."""
+    user = make_user("orvane", Role.OPERATIONS_MANAGER)
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        user_session(pool, user) as conn,
+    ):
+        conn.execute(statement)
+
+
+def test_release_function_checks_the_role(pool: ConnectionPool) -> None:
+    """Only an administrator session can change a label."""
+    user = make_user("orvane", Role.OPERATIONS_MANAGER)
+    with user_session(pool, user) as conn:
+        row = conn.execute(
+            "SELECT release_document('ORV-CON-001', 'general')"
+        ).fetchone()
+    assert row == (False,)

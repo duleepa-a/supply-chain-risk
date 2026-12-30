@@ -36,6 +36,7 @@ CALL protect_table('purchase_orders', quote_literal('general'));
 CALL protect_table('supplier_prices', quote_literal('pricing'));
 CALL protect_table('customer_orders', quote_literal('customer'));
 CALL protect_table('documents',       'label');
+CALL protect_table('chunks',          'label');
 
 DROP PROCEDURE protect_table;
 
