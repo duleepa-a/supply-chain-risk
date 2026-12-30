@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usage dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+    input, button { font: inherit; padding: .4rem; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; }
+    th, td { border: 1px solid #ccc; padding: .3rem .5rem; text-align: left; }
+    .scroll { overflow-x: auto; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Usage dashboard</h1>
+  <p id="status" role="status">Log in as an administrator.</p>
+  <form id="login">
+    <input name="username" placeholder="administrator@tenant.example" size="34" required>
+    <input name="password" type="password" placeholder="Password" required>
+    <button>Show</button>
+  </form>
+  <p><small>Cost is the list price of the tokens used; the free tier charges
+  nothing. Replayed calls are excluded from cost and latency. The wrong-hit
+  rate needs labelled questions, so it is measured by the cache evaluation,
+  not here.</small></p>
+  <p id="summary"></p>
+  <div id="tables"></div>
+
+  <script>
+    const status = document.getElementById("status");
+    const tables = document.getElementById("tables");
+
+    async function call(url, options = {}) {
+      const response = await fetch(url, options);
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof body.detail === "string" ? body.detail : "Request failed");
+      }
+      return body;
+    }
+
+    function cell(tag, value) {
+      const element = document.createElement(tag);
+      if (typeof value === "number" && !Number.isInteger(value)) {
+        value = value < 1 ? value.toFixed(6) : value.toFixed(0);
+      }
+      element.textContent = value ?? "";
+      return element;
+    }
+
+    function table(title, rows) {
+      const section = document.createElement("section");
+      section.className = "scroll";
+      section.append(cell("h2", title));
+      if (!rows.length) {
+        section.append(cell("p", "Nothing recorded yet."));
+        return section;
+      }
+      const grid = document.createElement("table");
+      const head = document.createElement("tr");
+      head.append(...Object.keys(rows[0]).map((name) => cell("th", name)));
+      grid.append(head);
+      for (const row of rows) {
+        const line = document.createElement("tr");
+        line.append(...Object.values(row).map((value) => cell("td", value)));
+        grid.append(line);
+      }
+      section.append(grid);
+      return section;
+    }
+
+    document.getElementById("login").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      tables.replaceChildren();
+      try {
+        const form = new URLSearchParams(new FormData(event.target));
+        const login = await call("/auth/login", { method: "POST", body: form });
+        const headers = { Authorization: `Bearer ${login.access_token}` };
+        const data = await call("/metrics", { headers });
+        const rate = data.cache_hit_rate;
+        document.getElementById("summary").textContent =
+          `Total cost $${data.total_cost_usd.toFixed(4)}, cache hit rate ` +
+          (rate === null ? "n/a" : `${(rate * 100).toFixed(0)}%`);
+        tables.append(
+          table("Questions", data.answers),
+          table("By agent and model", data.by_purpose),
+          table("By request and investigation", data.by_request),
+        );
+        status.textContent = "Loaded";
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

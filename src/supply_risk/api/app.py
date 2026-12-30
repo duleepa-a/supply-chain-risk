@@ -10,7 +10,9 @@ from fastapi.responses import HTMLResponse
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 
+from supply_risk.answers.service import AnswerService
 from supply_risk.api.routes import (
+    answers,
     audit,
     auth,
     documents,
@@ -57,9 +59,18 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             app.state.graph = GraphService(pool, store)
             app.state.indexer = None
             app.state.investigations = None
+            app.state.answers = None
             if app_settings.gemini_api_key.get_secret_value():
                 model = create_language_model(app_settings, pool)
                 app.state.indexer = GraphIndexer(pool, store, model)
+                app.state.answers = AnswerService(
+                    pool,
+                    app.state.search,
+                    embedder,
+                    model,
+                    app_settings.answer_cache_threshold,
+                    app_settings.answer_cache_enabled,
+                )
                 app.state.investigations = create_investigations(
                     pool,
                     app.state.graph,
@@ -78,12 +89,20 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.include_router(audit.router)
     app.include_router(graph.router)
     app.include_router(investigations.router)
+    app.include_router(answers.router)
 
-    page = (files("supply_risk.api") / "static" / "index.html").read_text("utf-8")
+    static = files("supply_risk.api") / "static"
+    page = (static / "index.html").read_text("utf-8")
+    dashboard = (static / "dashboard.html").read_text("utf-8")
 
     @app.get("/", include_in_schema=False)
     def read_page() -> HTMLResponse:
         """Serve the demo page."""
         return HTMLResponse(page)
+
+    @app.get("/dashboard", include_in_schema=False)
+    def read_dashboard() -> HTMLResponse:
+        """Serve the usage dashboard."""
+        return HTMLResponse(dashboard)
 
     return app

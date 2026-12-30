@@ -26,6 +26,7 @@ def build_report(state: State, role: Role) -> dict[str, Any]:
         not_assessed.append("Customer impact is not assessed for this role.")
 
     return {
+        "disruption": disruption.model_dump(mode="json"),
         "outcome": outcome.value,
         "recommended_parts": recommended,
         "duration_cases": duration_cases(disruption, facts),

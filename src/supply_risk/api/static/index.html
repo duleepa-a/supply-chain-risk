@@ -22,6 +22,14 @@
     <button>Log in</button>
   </form>
 
+  <h2>Ask a question</h2>
+  <form id="ask">
+    <input name="question" placeholder="What is Kestrel's lead time?" size="48" required>
+    <button>Ask</button>
+  </form>
+  <div id="answer" style="white-space: pre-wrap"></div>
+  <p><a href="/dashboard">Usage dashboard</a> (administrators)</p>
+
   <h2>Search documents</h2>
   <form id="search">
     <input name="question" placeholder="What are Kestrel's late-delivery terms?" size="48" required>
@@ -59,6 +67,10 @@
 
     async function call(url, options = {}) {
       options.headers = token ? { Authorization: `Bearer ${token}` } : {};
+      if (options.json) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(options.json);
+      }
       const response = await fetch(url, options);
       const body = await response.json();
       if (!response.ok) {
@@ -95,10 +107,22 @@
     onSubmit("login", async (form) => {
       token = "";
       results.replaceChildren();
+      document.getElementById("answer").textContent = "";
       const body = await call("/auth/login", { method: "POST", body: new URLSearchParams(form) });
       token = body.access_token;
       const me = await call("/auth/me");
       status.textContent = `${me.email} can read: ${me.labels.join(", ")}`;
+    });
+
+    onSubmit("ask", async (form) => {
+      const answer = document.getElementById("answer");
+      answer.textContent = "";
+      const body = await call("/ask", {
+        method: "POST",
+        json: { question: form.get("question") },
+      });
+      answer.textContent = `${body.answer}\n\nSources: ${body.citations.join(", ") || "none"}`;
+      status.textContent = `Cache: ${body.cache}, model: ${body.tier || "none"}`;
     });
 
     onSubmit("search", async (form) => {

@@ -1,5 +1,7 @@
 """Starts, reads and decides investigations for one user at a time."""
 
+from collections.abc import Callable
+from typing import Any
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
@@ -11,8 +13,12 @@ from supply_risk.database import audit
 from supply_risk.database.session import user_session
 from supply_risk.investigation import repository
 from supply_risk.investigation.models import Disruption, Mode
-from supply_risk.investigation.repository import Investigation
+from supply_risk.investigation.progress import progress_events
+from supply_risk.investigation.repository import Investigation, Summary
 from supply_risk.investigation.workflow import Workflow
+from supply_risk.llm.context import request_scope
+
+Listener = Callable[[dict[str, Any]], None]
 
 
 class NotAwaitingApprovalError(Exception):
@@ -31,19 +37,36 @@ class InvestigationService:
         user: UserContext,
         disruption: Disruption,
         mode: Mode = Mode.MULTI_AGENT,
+        listener: Listener | None = None,
     ) -> Investigation:
-        """Investigate until a person has to decide."""
+        """Investigate until a person has to decide.
+
+        The listener hears about each step as it finishes.
+        """
         investigation_id = f"INV-{uuid4().hex[:12].upper()}"
-        state = self._workflow.invoke(
-            {"disruption": disruption.model_dump(mode="json"), "mode": mode.value},
-            self._config(investigation_id),
-            context=user,
-        )
-        item = Investigation(investigation_id, "awaiting_approval", state["report"])
+        config = self._config(investigation_id)
+        with request_scope(investigation_id):
+            updates = self._workflow.stream(
+                {"disruption": disruption.model_dump(mode="json"), "mode": mode.value},
+                config,
+                context=user,
+                stream_mode="updates",
+            )
+            for update in updates:
+                for event in progress_events(update):
+                    if listener:
+                        listener(event)
+        report = self._workflow.get_state(config).values["report"]
+        item = Investigation(investigation_id, "awaiting_approval", report)
         with user_session(self._pool, user) as conn:
             repository.save(conn, user, item)
             audit.record(conn, user, "investigate", {"investigation": item.id})
         return item
+
+    def list_recent(self, user: UserContext) -> list[Summary]:
+        """Return the user's newest investigations."""
+        with user_session(self._pool, user) as conn:
+            return repository.list_recent(conn)
 
     def read(self, user: UserContext, investigation_id: str) -> Investigation | None:
         """Return one of the user's investigations."""

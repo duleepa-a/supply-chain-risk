@@ -72,6 +72,8 @@ def test_every_table_is_covered(pool: ConnectionPool) -> None:
         "llm_calls",
         "investigations",
         "investigation_notes",
+        "answer_cache",
+        "answer_requests",
     }
     assert set(tables) == {*TABLE_LABELS, *own_rules}
     assert all(tables.values())

@@ -55,6 +55,8 @@ class GraphSettings(DatabaseSettings):
     small_requests_per_day: int = Field(default=480, gt=0)
     large_requests_per_day: int = Field(default=18, gt=0)
     llm_cache_dir: Path = Path(".llm_cache")
+    answer_cache_enabled: bool = True
+    answer_cache_threshold: float = Field(default=0.8, gt=0, le=1)
 
 
 class ApiSettings(GraphSettings):

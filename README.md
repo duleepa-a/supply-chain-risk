@@ -5,10 +5,11 @@ hidden supplier dependencies, and recommends options with evidence.
 
 All companies, people and documents in this project are synthetic.
 
-**Status:** phase 5 of 7. Access rules, search, uploads, the audit log, the
-knowledge graph, the investigation agents and three MCP servers work. On the current four
-scenarios the multi-agent workflow is **no more accurate than a single
-agent** and costs far more (see [Agent comparison](#agent-comparison)).
+**Status:** phase 6 of 7. Access rules, search, uploads, the audit log, the
+knowledge graph, the investigation agents, three MCP servers, cached and routed
+answers, a usage dashboard and a Next.js app work. On the current four
+scenarios the multi-agent workflow is **no more accurate than a single agent**
+and costs far more (see [Agent comparison](#agent-comparison)).
 
 ## Quick start (Windows, Git Bash)
 
@@ -30,8 +31,18 @@ uvicorn --factory supply_risk.api.app:create_app
 The first run downloads two small search models (about 150 MB) into
 `.models/`.
 
-Open http://localhost:8000 for the demo page, or
-http://localhost:8000/docs for every endpoint. Log in as `<role>@<tenant>.example`,
+Then start the web app in a second terminal (Node 22 or later):
+
+```bash
+cd web
+npm install
+npm run build && npm start    # or: npm run dev
+```
+
+Open http://localhost:3000.
+
+The API also has a plain test page at http://localhost:8000 and lists every
+endpoint at http://localhost:8000/docs. Log in as `<role>@<tenant>.example`,
 for example `logistics_planner@orvane.example`. The password is
 `SUPPLY_RISK_DEMO_PASSWORD` from your `.env` file.
 
@@ -52,18 +63,14 @@ src/supply_risk/
   mcp_servers/    the three servers and the client the agents use
   world/          earthquake and disaster feeds
   evaluation/   measured comparisons
-  api/          HTTP endpoints and the demo page
+  answers/      cited answers and model routing
+  caching/      semantic cache
+  api/          HTTP endpoints and the plain test pages
+web/            Next.js app
 tests/
   unit/         fast, no services needed
   integration/  database and API, including leak tests
 ```
-
-Added in later phases:
-
-| Package | Responsibility | Phase |
-|---|---|---|
-| `llm/` routing | Choosing a small or large model per task | 6 |
-| `caching/` | Semantic cache | 6 |
 
 ### Rules that keep it modular
 
@@ -203,6 +210,70 @@ same tools and the same code completeness checks. Read this with care:
 - If Gemini stays unavailable after three retries, the investigation fails.
 - Supplier capacity and price are not verified.
 
+## Web app
+
+| Page | Does |
+|---|---|
+| Investigations | Starts a run, shows each agent's work as it happens, lists past runs |
+| Report | Shows the outcome and evidence; approves or rejects it and any notes |
+| Ask | Answers a question from the documents, with its sources |
+| Documents | Searches and uploads |
+| Dashboard | Cost, latency and cache hit rate (administrator only) |
+
+- The browser talks only to the Next.js server. The login token stays in an
+  `httpOnly` cookie that page scripts cannot read.
+- That server forwards only the listed API paths and refuses cross-site posts.
+- The API still checks every request, so the app adds no access rules of its own.
+- Set `API_URL` in `web/.env.local` if the API is not on port 8000.
+
+**Not yet built:** a screen for the administrator to release unreviewed
+uploads. Use `POST /documents/{id}/release` at `/docs`.
+
+## Answers, cache and routing
+
+`POST /ask` answers from the passages the user may read, and cites them.
+
+- The small model answers by default. Comparisons and questions naming several
+  suppliers go to the large one, and a failed answer is retried on the other.
+- An answer is reused only for the same tenant, permissions and visible
+  documents, and only if the question names the same things.
+- Questions about live figures or asking for advice are never cached.
+- Routing applies to answers only. The agents all use the small model.
+
+`GET /metrics` (administrator only) reports cost at list price, latency and the
+cache hit rate. The free tier charges nothing.
+
+### Cache comparison
+
+Run `python -m supply_risk.evaluation.caching`. It uses no model requests. At
+the default threshold of 0.8:
+
+| Question pairs | Repeats reused | Wrong answers reused |
+|---|---|---|
+| Used to choose the threshold | 6 of 6 | 0 of 6 |
+| Held out | 3 of 5 | 0 of 7 |
+
+On the held-out pairs, similarity alone reused 4 to 7 wrong answers out of 7 at
+thresholds from 0.75 to 0.9. Checking the names and topic removed them. The same
+author wrote the topic list and the pairs, so this is not independent evidence.
+
+### Model comparison
+
+Run `python -m supply_risk.evaluation.answers`. Results are saved in `build/`,
+so a run stopped by the daily limit resumes. **This run is incomplete:** the
+large model (`gemini-3.8-flash`, 20 requests a day) answered 3 of 10 questions.
+
+On those 3 questions:
+
+| Model | Correct | List price per 1000 answers | Latency |
+|---|---|---|---|
+| Small | 3 of 3 | $0.18 | 0.9 to 1.9 s |
+| Large | 3 of 3 | $1.61 | 8 to 74 s |
+
+The small model alone answered 9 of all 10 correctly. It failed the one question
+that needs a hidden dependency, which the router does not send to the large
+model. **There is no evidence yet that routing improves answers.**
+
 ## MCP servers
 
 The agents reach their tools through these servers, and Claude Desktop can use
@@ -229,8 +300,10 @@ the same ones.
 mcp-token operations_manager@orvane.example --hours 8
 ```
 
-It asks for the password and prints an `mcpServers` block. Add it to
-`%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop. The
+It asks for the password and prints an `mcpServers` block. In Claude Desktop,
+open Settings, Developer, Edit Config, add the block to that file, then quit
+and reopen the app. The Microsoft Store version keeps the file somewhere other
+than `%APPDATA%`, so use the button. The
 containers must be running. The block holds a login token, so treat the file
 as a secret and create a new token when it expires. Whatever the tools return
 goes to the model that Claude Desktop uses.

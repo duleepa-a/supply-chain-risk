@@ -11,6 +11,7 @@ from psycopg_pool import ConnectionPool
 from supply_risk.access.models import Label, Role, UserContext
 from supply_risk.access.policy import can_read
 from supply_risk.access.tokens import InvalidTokenError, read_token
+from supply_risk.answers.service import AnswerService
 from supply_risk.config import ApiSettings
 from supply_risk.database.session import user_session
 from supply_risk.graph.indexer import GraphIndexer
@@ -134,3 +135,16 @@ def get_investigations(request: Request) -> InvestigationService:
 
 
 Investigations = Annotated[InvestigationService, Depends(get_investigations)]
+
+
+def get_answers(request: Request) -> AnswerService:
+    """Return the answer service, if a model is configured."""
+    service: AnswerService | None = request.app.state.answers
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "No language model is configured"
+        )
+    return service
+
+
+Answers = Annotated[AnswerService, Depends(get_answers)]

@@ -1,6 +1,7 @@
 """Saved investigations. The database limits each user to their own."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from psycopg import Connection
@@ -42,6 +43,28 @@ def find(conn: Connection, investigation_id: str) -> Investigation | None:
             "SELECT id, status, report FROM investigations WHERE id = %s",
             [investigation_id],
         ).fetchone()
+
+
+@dataclass(frozen=True, slots=True)
+class Summary:
+    """One line in the list of investigations."""
+
+    id: str
+    status: str
+    company: str | None
+    outcome: str | None
+    created_at: datetime
+
+
+def list_recent(conn: Connection, limit: int = 50) -> list[Summary]:
+    """Return the user's newest investigations."""
+    with conn.cursor(row_factory=class_row(Summary)) as cursor:
+        return cursor.execute(
+            "SELECT id, status, report->'disruption'->>'company' AS company, "
+            "report->>'outcome' AS outcome, created_at FROM investigations "
+            "ORDER BY created_at DESC LIMIT %s",
+            [limit],
+        ).fetchall()
 
 
 def claim(conn: Connection, investigation_id: str) -> bool:

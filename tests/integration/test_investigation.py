@@ -1,5 +1,6 @@
 """Tests for the workflow, its outcomes and who may see a report."""
 
+import json
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
@@ -29,6 +30,7 @@ from supply_risk.investigation.service import (
     InvestigationService,
     NotAwaitingApprovalError,
 )
+from supply_risk.investigation.streaming import stream_investigation
 from supply_risk.investigation.tools import Toolbox
 from supply_risk.llm.limiter import RateLimiter
 from supply_risk.llm.models import ProviderReply, Tier
@@ -306,3 +308,37 @@ def test_application_cannot_insert_an_approved_note(pool: ConnectionPool) -> Non
     )
     with pytest.raises(InsufficientPrivilege), user_session(pool, who) as conn:
         conn.execute(statement)
+
+
+def test_model_calls_carry_the_investigation_id(
+    build_service: Factory, pool: ConnectionPool
+) -> None:
+    """Cost can be shown per investigation, including parallel agents."""
+    item = build_service(ScriptedAgents()).start(
+        user(Role.OPERATIONS_MANAGER), EASTCLIFF
+    )
+    with user_session(pool, user(Role.ADMINISTRATOR)) as conn:
+        row = conn.execute(
+            "SELECT count(*), count(DISTINCT purpose) FROM llm_calls "
+            "WHERE request_id = %s",
+            [item.id],
+        ).fetchone()
+    assert row
+    assert row[0] == item.report["model_calls"]
+    assert row[1] > 2
+
+
+def test_progress_is_streamed_and_listed(service: InvestigationService) -> None:
+    """A screen hears each step and can find the report afterwards."""
+    owner = user(Role.OPERATIONS_MANAGER)
+    lines = stream_investigation(service, owner, EASTCLIFF, Mode.MULTI_AGENT)
+    events = [json.loads(line) for line in lines]
+    kinds = [event["type"] for event in events]
+    assert kinds[0] == "plan" and kinds[-1] == "done"
+    assert {"agent", "review"} <= set(kinds)
+
+    newest = service.list_recent(owner)[0]
+    assert newest.id == events[-1]["id"]
+    assert newest.company == "Eastcliff Substrates"
+    assert newest.outcome == "act"
+    assert service.list_recent(user(Role.LOGISTICS_PLANNER, "tessmark")) == []

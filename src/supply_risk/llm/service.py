@@ -57,6 +57,12 @@ class LanguageModel:
 
     def ask[T: BaseModel](self, tenant_id: str, request: LlmRequest[T]) -> T:
         """Return a validated reply, from disk when possible."""
+        return self.ask_detailed(tenant_id, request)[0]
+
+    def ask_detailed[T: BaseModel](
+        self, tenant_id: str, request: LlmRequest[T]
+    ) -> tuple[T, CallRecord]:
+        """Return a validated reply and what it used."""
         model = self._models[request.tier]
         schema = json.dumps(request.schema.model_json_schema(), sort_keys=True)
         # The tenant is part of the key, so replies are never shared.
@@ -75,19 +81,17 @@ class LanguageModel:
 
         if not cached:
             self._replay.save(key, reply)
-        self._recorder(
-            tenant_id,
-            CallRecord(
-                purpose=request.purpose,
-                model=model,
-                input_tokens=reply.input_tokens,
-                output_tokens=reply.output_tokens,
-                latency_ms=round(latency * 1000),
-                waited_ms=round(waited * 1000),
-                cached=cached,
-            ),
+        record = CallRecord(
+            purpose=request.purpose,
+            model=model,
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
+            latency_ms=round(latency * 1000),
+            waited_ms=round(waited * 1000),
+            cached=cached,
         )
-        return result
+        self._recorder(tenant_id, record)
+        return result, record
 
     def _call[T: BaseModel](
         self, model: str, request: LlmRequest[T]

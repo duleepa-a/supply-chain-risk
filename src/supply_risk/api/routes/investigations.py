@@ -1,14 +1,16 @@
 """Endpoints for running and deciding investigations."""
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from supply_risk.api.dependencies import CurrentUser, Investigations, Session
 from supply_risk.database import audit, notes
 from supply_risk.database.notes import Note
 from supply_risk.investigation.models import Disruption, Mode
-from supply_risk.investigation.repository import Investigation
+from supply_risk.investigation.repository import Investigation, Summary
 from supply_risk.investigation.service import NotAwaitingApprovalError
+from supply_risk.investigation.streaming import stream_investigation
 from supply_risk.llm.models import LlmError
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
@@ -33,6 +35,24 @@ def start_investigation(
         return service.start(user, disruption, mode)
     except LlmError as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
+
+
+@router.get("")
+def list_investigations(user: CurrentUser, service: Investigations) -> list[Summary]:
+    """Return your newest investigations."""
+    return service.list_recent(user)
+
+
+@router.post("/stream")
+def stream_new_investigation(
+    disruption: Disruption,
+    user: CurrentUser,
+    service: Investigations,
+    mode: Mode = Mode.MULTI_AGENT,
+) -> StreamingResponse:
+    """Investigate and send one JSON line for each step as it happens."""
+    lines = stream_investigation(service, user, disruption, mode)
+    return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
 @router.get("/{investigation_id}")
