@@ -15,6 +15,7 @@ dependencies = [
     "httpx2>=2,<3",
     "langgraph>=1.3,<2",
     "langgraph-checkpoint-postgres>=3.3,<4",
+    "mcp>=2.4,<3",
     "neo4j>=6,<7",
     "psycopg[binary,pool]>=3.3,<4",
     "pwdlib[argon2]>=0.4,<1",
@@ -32,6 +33,7 @@ dev = ["mypy", "pytest", "ruff"]
 [project.scripts]
 build-data = "supply_risk.dataset.build:main"
 build-graph = "supply_risk.graph.build:main"
+mcp-token = "supply_risk.mcp_servers.token:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

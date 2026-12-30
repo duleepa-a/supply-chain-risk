@@ -5,8 +5,8 @@ hidden supplier dependencies, and recommends options with evidence.
 
 All companies, people and documents in this project are synthetic.
 
-**Status:** phase 4 of 7. Access rules, search, uploads, the audit log, the
-knowledge graph and the investigation agents work. On the current four
+**Status:** phase 5 of 7. Access rules, search, uploads, the audit log, the
+knowledge graph, the investigation agents and three MCP servers work. On the current four
 scenarios the multi-agent workflow is **no more accurate than a single
 agent** and costs far more (see [Agent comparison](#agent-comparison)).
 
@@ -49,6 +49,8 @@ src/supply_risk/
   graph/        fact extraction, matching and dependency queries
   dataset/      synthetic companies, PDFs and the answer key
   investigation/  agents, workflow, limits, decision rules and reports
+  mcp_servers/    the three servers and the client the agents use
+  world/          earthquake and disaster feeds
   evaluation/   measured comparisons
   api/          HTTP endpoints and the demo page
 tests/
@@ -61,7 +63,6 @@ Added in later phases:
 | Package | Responsibility | Phase |
 |---|---|---|
 | `llm/` routing | Choosing a small or large model per task | 6 |
-| `mcp_servers/` | Operations, knowledge and world events | 5 |
 | `caching/` | Semantic cache | 6 |
 
 ### Rules that keep it modular
@@ -178,6 +179,9 @@ with `gemini-3.1-flash-lite`:
 | Corvid, 42 days (needs information) | correct, 25 calls | correct, 5 calls |
 | Aveline, conflicting notices (needs information) | correct, 27 calls | correct, 6 calls |
 
+These figures were measured before the tools moved to MCP and before
+`check_events` was added.
+
 "Correct" means the outcome and recommended parts matched. Both modes get the
 same tools and the same code completeness checks. Read this with care:
 
@@ -198,6 +202,41 @@ same tools and the same code completeness checks. Read this with care:
 - The model call limit (30) is checked between rounds, so a run can pass it.
 - If Gemini stays unavailable after three retries, the investigation fails.
 - Supplier capacity and price are not verified.
+
+## MCP servers
+
+The agents reach their tools through these servers, and Claude Desktop can use
+the same ones.
+
+| Server | Tools |
+|---|---|
+| `operations` | `get_stock`, `get_orders_at_risk`, `list_suppliers` |
+| `knowledge` | `search_documents`, `trace_impact`, `find_substitutes`, `check_candidate`, `read_notices`, `add_investigation_note` |
+| `world-events` | `events_near`, `events_in` (real data from USGS and GDACS) |
+
+- No tool takes a tenant or role. The app fixes the user when it builds a
+  server; a separate process reads a signed token and checks it on every call.
+- Access rules apply inside the database, whichever client is calling.
+- Only dates are sent to the disaster feeds. Places are matched locally, and
+  settled responses are saved in `.event_cache/`.
+- `add_investigation_note` only proposes. The note stays pending until its
+  owner calls `POST /investigations/{id}/notes/{note_id}/decision`. No tool
+  can approve it.
+
+### Connect Claude Desktop
+
+```bash
+mcp-token operations_manager@orvane.example --hours 8
+```
+
+It asks for the password and prints an `mcpServers` block. Add it to
+`%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop. The
+containers must be running. The block holds a login token, so treat the file
+as a secret and create a new token when it expires. Whatever the tools return
+goes to the model that Claude Desktop uses.
+
+**Not yet built:** shipments, the logistics agent and the port closure
+scenario.
 
 ## Checks
 

@@ -40,7 +40,7 @@ SPECIALISTS = {
             "supplier_evidence",
             "You report what notices and company documents say about the "
             "disrupted company and where they conflict. Read its notices first.",
-            ("read_notices", "search_documents", "trace_impact"),
+            ("read_notices", "search_documents", "trace_impact", "check_events"),
         ),
         AgentSpec(
             "sourcing",

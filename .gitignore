@@ -3,6 +3,7 @@
 build/
 .models/
 .llm_cache/
+.event_cache/
 *.egg-info/
 __pycache__/
 .mypy_cache/

@@ -3,7 +3,9 @@
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from supply_risk.api.dependencies import CurrentUser, Investigations
+from supply_risk.api.dependencies import CurrentUser, Investigations, Session
+from supply_risk.database import audit, notes
+from supply_risk.database.notes import Note
 from supply_risk.investigation.models import Disruption, Mode
 from supply_risk.investigation.repository import Investigation
 from supply_risk.investigation.service import NotAwaitingApprovalError
@@ -56,3 +58,33 @@ def decide_investigation(
         return service.decide(user, investigation_id, decision.approved, decision.note)
     except NotAwaitingApprovalError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+
+
+class NoteDecision(BaseModel):
+    """A person's verdict on a proposed note."""
+
+    approved: bool
+
+
+@router.get("/{investigation_id}/notes")
+def read_notes(investigation_id: str, conn: Session) -> list[Note]:
+    """Return the notes on one of your investigations."""
+    return notes.list_for(conn, investigation_id)
+
+
+@router.post(
+    "/{investigation_id}/notes/{note_id}/decision",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def decide_note(
+    investigation_id: str,
+    note_id: int,
+    decision: NoteDecision,
+    user: CurrentUser,
+    conn: Session,
+) -> None:
+    """Approve or reject a proposed note. No tool can do this."""
+    if not notes.decide(conn, investigation_id, note_id, decision.approved):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No pending note")
+    detail = {"note": note_id, "approved": decision.approved}
+    audit.record(conn, user, "decide_note", detail)

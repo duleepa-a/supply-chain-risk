@@ -67,7 +67,12 @@ def test_every_table_is_covered(pool: ConnectionPool) -> None:
     with pool.connection() as conn:
         tables = dict(conn.execute(query, [DB_SCHEMA]).fetchall())
     # Logs and investigations have their own rules, tested elsewhere.
-    own_rules = {"audit_log", "llm_calls", "investigations"}
+    own_rules = {
+        "audit_log",
+        "llm_calls",
+        "investigations",
+        "investigation_notes",
+    }
     assert set(tables) == {*TABLE_LABELS, *own_rules}
     assert all(tables.values())
 

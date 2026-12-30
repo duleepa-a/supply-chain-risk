@@ -10,12 +10,14 @@ from conftest import LoginHeaders
 from fake_agents import IdleAgents, ScriptedAgents
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg.errors import InsufficientPrivilege
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
 from supply_risk.access.models import Role, UserContext
 from supply_risk.config import GraphSettings
 from supply_risk.database.checkpoints import checkpoint_pool
+from supply_risk.database.session import user_session
 from supply_risk.database.usage import record_call
 from supply_risk.graph.connect import create_driver
 from supply_risk.graph.indexer import GraphIndexer
@@ -32,6 +34,8 @@ from supply_risk.llm.limiter import RateLimiter
 from supply_risk.llm.models import ProviderReply, Tier
 from supply_risk.llm.replay import ReplayStore
 from supply_risk.llm.service import LanguageModel
+from supply_risk.mcp_servers.client import McpGateway, Server
+from supply_risk.mcp_servers.factory import server_factory
 
 Factory = Callable[[ScriptedAgents], InvestigationService]
 
@@ -252,3 +256,53 @@ def test_endpoint_needs_a_model(client: TestClient, login: LoginHeaders) -> None
     body = {"company": "Eastcliff", "duration_days": 21, "as_of": "2024-04-03"}
     response = client.post("/investigations", json=body, headers=headers)
     assert response.status_code == 503
+
+
+def test_proposed_note_waits_for_a_person(
+    service: InvestigationService,
+    pool: ConnectionPool,
+    client: TestClient,
+    login: LoginHeaders,
+) -> None:
+    """A tool can propose a note, only the owner's API call can approve it."""
+    owner = UserContext(
+        "operations_manager@orvane.example", "orvane", Role.OPERATIONS_MANAGER
+    )
+    item = service.start(owner, EASTCLIFF)
+    factory = server_factory(pool, Mock(), Mock(), Mock())
+    arguments = {"investigation_id": item.id, "note": "Call Halvorsen"}
+
+    def propose(who: UserContext) -> str:
+        """Add a note through MCP as one user."""
+        result = McpGateway(factory).call(
+            who, Server.KNOWLEDGE, "add_investigation_note", arguments
+        )
+        return result.text
+
+    assert "not found" in propose(user(Role.LOGISTICS_PLANNER))
+    assert "waiting for approval" in propose(owner)
+
+    path = f"/investigations/{item.id}/notes"
+    headers = login("orvane", Role.OPERATIONS_MANAGER)
+    [note] = client.get(path, headers=headers).json()
+    assert note["status"] == "pending"
+
+    others = login("orvane", Role.LOGISTICS_PLANNER)
+    decision = f"{path}/{note['id']}/decision"
+    assert client.get(path, headers=others).json() == []
+    body = {"approved": True}
+    assert client.post(decision, json=body, headers=others).status_code == 404
+    assert client.post(decision, json=body, headers=headers).status_code == 204
+    assert client.get(path, headers=headers).json()[0]["status"] == "approved"
+    assert client.post(decision, json=body, headers=headers).status_code == 404
+
+
+def test_application_cannot_insert_an_approved_note(pool: ConnectionPool) -> None:
+    """The database itself keeps new notes pending."""
+    who = user(Role.OPERATIONS_MANAGER)
+    statement = (
+        "INSERT INTO investigation_notes (investigation_id, tenant_id, user_email, "
+        "role, note, status) VALUES ('x', 'orvane', 'a', 'b', 'c', 'approved')"
+    )
+    with pytest.raises(InsufficientPrivilege), user_session(pool, who) as conn:
+        conn.execute(statement)

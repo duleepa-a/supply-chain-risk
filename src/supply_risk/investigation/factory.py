@@ -10,6 +10,7 @@ from supply_risk.investigation.workflow import Nodes, build_workflow
 from supply_risk.knowledge.search import SearchService
 from supply_risk.llm.models import Tier
 from supply_risk.llm.service import LanguageModel
+from supply_risk.world.feeds import EventFeeds
 
 
 def create_investigations(
@@ -19,7 +20,8 @@ def create_investigations(
     model: LanguageModel,
     checkpointer: BaseCheckpointSaver[str],
     critic_tier: Tier = Tier.SMALL,
+    feeds: EventFeeds | None = None,
 ) -> InvestigationService:
     """Build the service with its workflow."""
-    nodes = Nodes(model, Toolbox(pool, graph, search), critic_tier)
+    nodes = Nodes(model, Toolbox(pool, graph, search, feeds), critic_tier)
     return InvestigationService(pool, build_workflow(nodes, checkpointer))

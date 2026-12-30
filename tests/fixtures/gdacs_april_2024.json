@@ -1,0 +1,64 @@
+{
+ "features": [
+  {
+   "type": "Feature",
+   "bbox": [
+    121.5616,
+    23.819,
+    121.5616,
+    23.819
+   ],
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     121.5616,
+     23.819
+    ]
+   },
+   "properties": {
+    "eventtype": "EQ",
+    "eventid": 1422322,
+    "episodeid": 1562637,
+    "eventname": "",
+    "glide": "",
+    "name": "Earthquake in Taiwan",
+    "description": "Earthquake in Taiwan",
+    "htmldescription": "Orange M 7.4 Earthquake in Taiwan at: 02 Apr 2024 23:58:11.",
+    "icon": "https://www.gdacs.org/images/gdacs_icons/maps/Orange/EQ.png",
+    "iconoverall": "https://www.gdacs.org/images/gdacs_icons/maps/Orange/EQ.png",
+    "url": {
+     "geometry": "https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=EQ&eventid=1422322&episodeid=1562637",
+     "report": "https://www.gdacs.org/report.aspx?eventid=1422322&episodeid=1562637&eventtype=EQ",
+     "details": "https://www.gdacs.org/gdacsapi/api/events/geteventdata?eventtype=EQ&eventid=1422322"
+    },
+    "alertlevel": "Orange",
+    "alertscore": 2,
+    "episodealertlevel": "Orange",
+    "episodealertscore": 1.43151465477153,
+    "istemporary": "false",
+    "iscurrent": "false",
+    "country": "Taiwan",
+    "fromdate": "2024-04-02T23:58:11",
+    "todate": "2024-04-02T23:58:11",
+    "datemodified": "2024-10-09T14:45:03",
+    "iso3": "TWN",
+    "source": "NEIC",
+    "sourceid": "",
+    "polygonlabel": "Centroid",
+    "Class": "Point_Centroid",
+    "affectedcountries": [
+     {
+      "iso2": "TW",
+      "iso3": "TWN",
+      "countryname": "Taiwan"
+     }
+    ],
+    "severitydata": {
+     "severity": 7.4,
+     "severitytext": "Magnitude 7.4M, Depth:34.75km",
+     "severityunit": "M"
+    }
+   }
+  }
+ ]
+}

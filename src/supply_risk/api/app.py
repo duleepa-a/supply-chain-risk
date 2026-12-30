@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.resources import files
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
@@ -30,6 +31,7 @@ from supply_risk.knowledge.reranking import LocalReranker
 from supply_risk.knowledge.search import SearchService
 from supply_risk.knowledge.uploads import DocumentService
 from supply_risk.llm.factory import create_language_model
+from supply_risk.world.feeds import EventFeeds
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
@@ -64,6 +66,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
                     app.state.search,
                     model,
                     PostgresSaver(saved),
+                    feeds=EventFeeds(cache_dir=Path(".event_cache")),
                 )
             yield
 

@@ -1,4 +1,4 @@
-"""Business record queries used by the tools."""
+"""Business record queries used by the MCP tools."""
 
 from dataclasses import dataclass
 
@@ -102,3 +102,23 @@ def supplier_of(conn: Connection, part: str) -> PartSupplier | None:
             "JOIN suppliers AS s ON s.id = p.supplier_id WHERE p.id = %s",
             [part],
         ).fetchone()
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierSite:
+    """Where a supplier is."""
+
+    name: str
+    city: str
+    country: str
+    latitude: float
+    longitude: float
+
+
+def supplier_sites(conn: Connection) -> list[SupplierSite]:
+    """Return every supplier's location."""
+    with conn.cursor(row_factory=class_row(SupplierSite)) as cursor:
+        return cursor.execute(
+            "SELECT name, city, country, latitude, longitude "
+            "FROM suppliers ORDER BY name"
+        ).fetchall()
