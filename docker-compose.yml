@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${SUPPLY_RISK_DB_NAME}
+      POSTGRES_PASSWORD: ${SUPPLY_RISK_DB_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:${SUPPLY_RISK_DB_PORT}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${SUPPLY_RISK_DB_NAME}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
