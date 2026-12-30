@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg_pool import ConnectionPool
+from pydantic import SecretStr
 
 from supply_risk.access.models import Role
 from supply_risk.api.app import create_app
@@ -53,7 +54,11 @@ def pool(build_settings: BuildSettings) -> Iterator[ConnectionPool]:
 @pytest.fixture(scope="session")
 def client(build_settings: BuildSettings) -> Iterator[TestClient]:
     """Start the API against the test database."""
-    with TestClient(create_app(ApiSettings(db_name=TEST_DATABASE))) as opened:
+    # No key: tests must never call the real model.
+    settings = ApiSettings(
+        db_name=TEST_DATABASE, graph_namespace="test:", gemini_api_key=SecretStr("")
+    )
+    with TestClient(create_app(settings)) as opened:
         yield opened
 
 

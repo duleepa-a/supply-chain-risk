@@ -13,6 +13,8 @@ from supply_risk.access.policy import can_read
 from supply_risk.access.tokens import InvalidTokenError, read_token
 from supply_risk.config import ApiSettings
 from supply_risk.database.session import user_session
+from supply_risk.graph.indexer import GraphIndexer
+from supply_risk.graph.service import GraphService
 from supply_risk.knowledge.search import SearchService
 from supply_risk.knowledge.uploads import DocumentService
 
@@ -102,3 +104,19 @@ def get_document_service(request: Request) -> DocumentService:
 
 Searches = Annotated[SearchService, Depends(get_search_service)]
 Documents = Annotated[DocumentService, Depends(get_document_service)]
+
+
+def get_graph_service(request: Request) -> GraphService:
+    """Return the shared graph service."""
+    service: GraphService = request.app.state.graph
+    return service
+
+
+def get_graph_indexer(request: Request) -> GraphIndexer | None:
+    """Return the indexer, or None when no model key is configured."""
+    indexer: GraphIndexer | None = request.app.state.indexer
+    return indexer
+
+
+Graphs = Annotated[GraphService, Depends(get_graph_service)]
+Indexer = Annotated[GraphIndexer | None, Depends(get_graph_indexer)]

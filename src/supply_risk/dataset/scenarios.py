@@ -41,6 +41,7 @@ SHARED_SUB_SUPPLIER = ScenarioAnswer(
             quote="HP-1 processors use panel BR-12",
         ),
     ),
+    approved_substitutes=(("LP-1", "KP-1"), ("HP-1", "KP-1")),
 )
 
 SCENARIOS = (SHARED_SUB_SUPPLIER,)

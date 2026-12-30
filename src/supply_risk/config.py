@@ -41,7 +41,21 @@ class DatabaseSettings(BaseSettings):
         )
 
 
-class ApiSettings(DatabaseSettings):
+class GraphSettings(DatabaseSettings):
+    """Settings for the knowledge graph and the language model."""
+
+    neo4j_uri: str = "bolt://127.0.0.1:7687"
+    neo4j_password: SecretStr
+    graph_namespace: str = ""
+    gemini_api_key: SecretStr = SecretStr("")
+    small_model: str = "gemini-3.1-flash-lite"
+    large_model: str = "gemini-3.8-flash"
+    small_requests_per_minute: int = Field(default=10, gt=0)
+    large_requests_per_minute: int = Field(default=4, gt=0)
+    llm_cache_dir: Path = Path(".llm_cache")
+
+
+class ApiSettings(GraphSettings):
     """Settings for the API, which never receives admin credentials."""
 
     jwt_secret: SecretStr = Field(min_length=32)

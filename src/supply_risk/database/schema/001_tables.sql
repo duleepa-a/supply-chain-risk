@@ -140,3 +140,17 @@ CREATE TABLE audit_log (
     action     text NOT NULL,
     detail     jsonb NOT NULL
 );
+
+-- One request to a language model, for cost and latency reporting.
+CREATE TABLE llm_calls (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    tenant_id     text NOT NULL,
+    purpose       text NOT NULL,
+    model         text NOT NULL,
+    input_tokens  integer NOT NULL,
+    output_tokens integer NOT NULL,
+    latency_ms    integer NOT NULL,
+    waited_ms     integer NOT NULL,
+    cached        boolean NOT NULL
+);

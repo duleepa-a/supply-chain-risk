@@ -52,3 +52,14 @@ $$;
 
 REVOKE ALL ON FUNCTION release_document FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION release_document TO supply_risk_app;
+
+ALTER TABLE llm_calls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE llm_calls FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY add_call ON llm_calls FOR INSERT
+    WITH CHECK (tenant_id = current_tenant());
+CREATE POLICY read_calls ON llm_calls FOR SELECT USING (
+    tenant_id = current_tenant()
+    AND current_setting('app.role', true) = 'administrator'
+);
+GRANT SELECT, INSERT ON llm_calls TO supply_risk_app;

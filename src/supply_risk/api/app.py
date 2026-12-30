@@ -8,12 +8,17 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 
-from supply_risk.api.routes import audit, auth, documents, operations, search
+from supply_risk.api.routes import audit, auth, documents, graph, operations, search
 from supply_risk.config import ApiSettings
+from supply_risk.graph.connect import create_driver
+from supply_risk.graph.indexer import GraphIndexer
+from supply_risk.graph.service import GraphService
+from supply_risk.graph.store import GraphStore
 from supply_risk.knowledge.embeddings import LocalEmbedder
 from supply_risk.knowledge.reranking import LocalReranker
 from supply_risk.knowledge.search import SearchService
 from supply_risk.knowledge.uploads import DocumentService
+from supply_risk.llm.factory import create_language_model
 
 
 def create_app(settings: ApiSettings | None = None) -> FastAPI:
@@ -25,12 +30,21 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         """Load the models and open the pool, then close it on stop."""
         embedder = LocalEmbedder(app_settings.model_dir)
         reranker = LocalReranker(app_settings.model_dir)
-        with ConnectionPool(app_settings.app_conninfo, open=False) as pool:
+        with (
+            ConnectionPool(app_settings.app_conninfo, open=False) as pool,
+            create_driver(app_settings) as driver,
+        ):
             pool.wait(timeout=10)
             app.state.settings = app_settings
             app.state.pool = pool
             app.state.search = SearchService(pool, embedder, reranker)
             app.state.documents = DocumentService(pool, embedder)
+            store = GraphStore(driver, app_settings.graph_namespace)
+            app.state.graph = GraphService(pool, store)
+            app.state.indexer = None
+            if app_settings.gemini_api_key.get_secret_value():
+                model = create_language_model(app_settings, pool)
+                app.state.indexer = GraphIndexer(pool, store, model)
             yield
 
     app = FastAPI(title="Supply Chain Risk Intelligence", lifespan=lifespan)
@@ -39,6 +53,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.include_router(search.router)
     app.include_router(documents.router)
     app.include_router(audit.router)
+    app.include_router(graph.router)
 
     page = (files("supply_risk.api") / "static" / "index.html").read_text("utf-8")
 

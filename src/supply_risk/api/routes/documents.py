@@ -1,19 +1,24 @@
 """Endpoints for uploading, opening and releasing documents."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from neo4j.exceptions import DriverError, Neo4jError
 from psycopg import errors
 from pydantic import BaseModel
 
 from supply_risk.access.models import Label, Role
-from supply_risk.api.dependencies import CurrentUser, Documents, require_role
+from supply_risk.api.dependencies import CurrentUser, Documents, Indexer, require_role
 from supply_risk.api.schemas import PassageResponse
 from supply_risk.domain.documents import DocumentCategory
+from supply_risk.graph.indexer import GraphIndexer
 from supply_risk.knowledge.parsing import UnreadableDocumentError
 from supply_risk.knowledge.uploads import MAX_BYTES, UploadNotAllowedError
+from supply_risk.llm.models import LlmError
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+logger = logging.getLogger(__name__)
 
 
 class UploadResponse(BaseModel):
@@ -21,6 +26,21 @@ class UploadResponse(BaseModel):
 
     document_id: str
     label: str
+    graph_updated: bool
+
+
+def _update_graph(
+    indexer: GraphIndexer | None, tenant_id: str, document_id: str
+) -> bool:
+    """Add a document to the graph. A failure never undoes the upload."""
+    if indexer is None:
+        return False
+    try:
+        indexer.index_document(tenant_id, document_id)
+    except (LlmError, Neo4jError, DriverError):
+        logger.exception("Could not add %s to the graph", document_id)
+        return False
+    return True
 
 
 class ReleaseRequest(BaseModel):
@@ -33,6 +53,7 @@ class ReleaseRequest(BaseModel):
 def upload_document(
     user: CurrentUser,
     service: Documents,
+    indexer: Indexer,
     file: Annotated[UploadFile, File()],
     title: Annotated[str, Form(min_length=3, max_length=200)],
     category: Annotated[DocumentCategory, Form()],
@@ -55,7 +76,8 @@ def upload_document(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown supplier ID"
         ) from error
-    return UploadResponse(document_id=info.id, label=info.label)
+    updated = _update_graph(indexer, user.tenant_id, info.id)
+    return UploadResponse(document_id=info.id, label=info.label, graph_updated=updated)
 
 
 @router.get("/{document_id}")
@@ -80,9 +102,11 @@ def release_document(
     request: ReleaseRequest,
     user: CurrentUser,
     service: Documents,
+    indexer: Indexer,
 ) -> None:
     """Give an unreviewed document its label."""
     if not service.release(user, document_id, request.label):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "No unreviewed document to release"
         )
+    _update_graph(indexer, user.tenant_id, document_id)

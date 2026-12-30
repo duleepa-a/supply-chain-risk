@@ -67,3 +67,4 @@ class ScenarioAnswer:
     rejected_alternative: str
     recommended_alternative: str
     hidden_links: tuple[HiddenLink, ...]
+    approved_substitutes: tuple[tuple[str, str], ...]

@@ -2,6 +2,7 @@
 .venv/
 build/
 .models/
+.llm_cache/
 *.egg-info/
 __pycache__/
 .mypy_cache/
