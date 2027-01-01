@@ -131,7 +131,9 @@ def main() -> None:
         keys = [f"{tier}|{q}" for tier, (q, _, _) in zip(tiers, QUESTIONS, strict=True)]
         rows = [saved[key] for key in keys if key in saved]
         if rows:
-            print(summarise(label, rows))
+            missing = len(keys) - len(rows)
+            note = f"  incomplete: {missing} not measured" if missing else ""
+            print(summarise(label, rows) + note)
 
     hits = 0
     started = time.perf_counter()

@@ -261,18 +261,23 @@ author wrote the topic list and the pairs, so this is not independent evidence.
 
 Run `python -m supply_risk.evaluation.answers`. Results are saved in `build/`,
 so a run stopped by the daily limit resumes. **This run is incomplete:** the
-large model (`gemini-3.8-flash`, 20 requests a day) answered 3 of 10 questions.
+large model (`gemini-3.8-flash`, 20 requests a day) answered 4 of 10 questions.
 
-On those 3 questions:
+On those 4 questions:
 
 | Model | Correct | List price per 1000 answers | Latency |
 |---|---|---|---|
-| Small | 3 of 3 | $0.18 | 0.9 to 1.9 s |
-| Large | 3 of 3 | $1.61 | 8 to 74 s |
+| Small | 4 of 4 | $0.18 | 0.9 to 1.9 s |
+| Large | 4 of 4 | $1.64 | 8 to 82 s |
 
-The small model alone answered 9 of all 10 correctly. It failed the one question
-that needs a hidden dependency, which the router does not send to the large
-model. **There is no evidence yet that routing improves answers.**
+The small model alone answered 9 of all 10 correctly. The router sends 3
+questions to the large model, including the one the small model failed, and
+**none of those 3 has been measured on it**. So there is no evidence yet that
+routing improves answers, and the script's "routed" row is not meaningful until
+they are.
+
+With each question asked twice in different words, the cache reused 7 of the 10
+repeats, saving 7 of 20 model calls.
 
 ## MCP servers
 
