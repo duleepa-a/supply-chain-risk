@@ -11,8 +11,10 @@ at most four, for these specialists:
 - impact: what is affected and how long stock lasts
 - supplier_evidence: what notices and documents say about the disrupted company
 - sourcing: replacement parts and whether they are usable
+- logistics: shipments, shipping options and whether goods arrive in time
 Tasks in one round run in parallel, so only give tasks that do not depend on
-each other. Do not send sourcing before a shortage is known. Name the exact
+each other. Do not send sourcing before a shortage is known.
+If a port is disrupted, send logistics at once and never sourcing. Name the exact
 company, part or component in each question."""
 
 
@@ -28,7 +30,7 @@ def plan_request(disruption: Disruption, state: State) -> LlmRequest[Plan]:
         tier=Tier.SMALL,
         system=_SYSTEM,
         prompt=(
-            f"Disrupted company: {disruption.company}\n"
+            f"Disrupted {disruption.kind}: {disruption.company}\n"
             f"Expected duration: {disruption.duration_days} days\n"
             f"Report: {disruption.description or 'none'}\n\n"
             f"Tasks already done:\n{done or 'none'}\n\n"
@@ -63,6 +65,12 @@ def tasks_for_gaps(gaps: list[str]) -> list[Task]:
             "check_candidate",
         ),
         "supplier_evidence": ("Read notices", "read_notices", "search_documents"),
+        "logistics": (
+            "Find shipments",
+            "Check shipping options",
+            "find_shipments",
+            "shipping_options",
+        ),
     }
     tasks = []
     for gap in gaps[:MAX_TASKS]:

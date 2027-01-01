@@ -24,6 +24,7 @@ export function InvestigationForm() {
       const response = await send(
         `/investigations/stream?mode=${form.get("mode")}`,
         postJson({
+          kind: form.get("kind"),
           company: form.get("company"),
           duration_days: Number(form.get("duration_days")),
           as_of: form.get("as_of"),
@@ -46,7 +47,14 @@ export function InvestigationForm() {
     <>
       <form className="card row" onSubmit={submit}>
         <label>
-          Disrupted company
+          What failed
+          <select name="kind">
+            <option value="supplier">Supplier</option>
+            <option value="port">Port</option>
+          </select>
+        </label>
+        <label>
+          Name
           <input name="company" defaultValue="Eastcliff Substrates" minLength={2} required />
         </label>
         <label>

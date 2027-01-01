@@ -5,14 +5,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 
 from supply_risk.config import BuildSettings
 from supply_risk.database.checkpoints import recreate_checkpoints
-from supply_risk.database.migrate import recreate_schema
-from supply_risk.dataset.consistency import find_problems
+from supply_risk.database.migrate import ensure_database, recreate_schema
+from supply_risk.dataset.consistency import check_hidden_link, find_problems
 from supply_risk.dataset.documents.pdf import render_pdf
 from supply_risk.dataset.loader import load_tenant
-from supply_risk.dataset.scenarios import SCENARIOS
+from supply_risk.dataset.scenarios import LATER_HIDDEN_LINKS, SCENARIOS
 from supply_risk.dataset.tenants.orvane import ORVANE
 from supply_risk.dataset.tenants.tessmark import TESSMARK
 from supply_risk.knowledge.embeddings import LocalEmbedder
@@ -31,6 +32,8 @@ def check_dataset() -> None:
         for scenario in SCENARIOS
         for problem in find_problems(TENANTS[scenario.tenant_id], scenario)
     ]
+    for link in LATER_HIDDEN_LINKS:
+        problems += check_hidden_link(ORVANE, link)
     if problems:
         raise InconsistentDataError("\n".join(problems))
 
@@ -66,6 +69,9 @@ def load_database(settings: BuildSettings) -> None:
     The PDFs must already be written.
     """
     embedder = LocalEmbedder(settings.model_dir)
+    maintenance = make_conninfo(settings.admin_conninfo, dbname="postgres")
+    with psycopg.connect(maintenance, autocommit=True) as conn:
+        ensure_database(conn, settings.db_name)
     with psycopg.connect(settings.admin_conninfo) as conn:
         recreate_schema(conn, settings.db_app_password.get_secret_value())
         for tenant in TENANTS.values():

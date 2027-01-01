@@ -1,11 +1,13 @@
 """MCP server for documents, the knowledge graph and investigation notes."""
 
+from datetime import date
+
 from mcp.server.mcpserver import MCPServer
 from psycopg_pool import ConnectionPool
 
 from supply_risk.access.models import Label
 from supply_risk.access.policy import can_read
-from supply_risk.analysis.notices import stated_days
+from supply_risk.analysis.notices import says_operating, stated_days
 from supply_risk.database import audit, notes
 from supply_risk.database.session import user_session
 from supply_risk.graph.names import normalize_name
@@ -66,11 +68,11 @@ def build_server(
         )
 
     @server.tool()
-    def check_candidate(part: str) -> ToolResult:
+    def check_candidate(part: str, as_of: date | None = None) -> ToolResult:
         """Return a part's qualification and any shared sub-suppliers."""
         user = identity()
         with user_session(pool, user) as conn:
-            supplier = catalog.supplier_of(conn, part)
+            supplier = catalog.supplier_of(conn, part, as_of or date.today())
             audit.record(conn, user, "check_candidate", {"subject": part})
         if supplier is None:
             return _unknown(part)
@@ -107,9 +109,13 @@ def build_server(
             audit.record(conn, user, "read_notices", detail)
         days = {notice.id: stated_days(notice.content) for notice in found}
         text = "\n".join(f"({n.id}) {n.title}: {n.content}" for n in found)
+        operating = {n.id: True for n in found if says_operating(n.content)}
         return ToolResult(
             text=text or "No notices found",
-            facts={"notice_days": {key: value for key, value in days.items() if value}},
+            facts={
+                "notice_days": {key: value for key, value in days.items() if value},
+                "operating": operating,
+            },
         )
 
     @server.tool()

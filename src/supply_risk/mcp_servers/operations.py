@@ -1,5 +1,6 @@
 """MCP server for stock, orders and suppliers. Simulated business systems."""
 
+from dataclasses import asdict
 from datetime import date
 
 from mcp.server.mcpserver import MCPServer
@@ -11,6 +12,7 @@ from supply_risk.access.policy import can_read
 from supply_risk.analysis.stock import days_of_cover, orders_at_risk, stock_out_date
 from supply_risk.database import audit
 from supply_risk.database.session import user_session
+from supply_risk.graph.names import normalize_name
 from supply_risk.mcp_servers.models import Identity, ToolResult
 from supply_risk.operations import catalog
 
@@ -70,6 +72,41 @@ def build_server(pool: ConnectionPool, identity: Identity) -> MCPServer:
             text=f"Orders at risk for {component}: {at_risk}",
             facts={"orders_at_risk": {component: at_risk}},
         )
+
+    @server.tool()
+    def find_shipments(place: str) -> ToolResult:
+        """Return shipments not yet arrived from a port or a supplier."""
+        user = identity()
+        wanted = normalize_name(place)
+        with user_session(pool, user) as conn:
+            _log(conn, user, "find_shipments", place)
+            found = [
+                item
+                for item in catalog.open_shipments(conn)
+                if wanted
+                in {normalize_name(item.origin_port), normalize_name(item.supplier)}
+            ]
+        facts = {item.id: asdict(item) for item in found}
+        text = "\n".join(f"{key}: {value}" for key, value in facts.items())
+        return ToolResult(text=text or "No shipments found", facts={"shipments": facts})
+
+    @server.tool()
+    def get_freight_options(reference: str) -> ToolResult:
+        """Return ways to move a held shipment or a new order of a part.
+
+        reference is a shipment ID or a supplier part code.
+        """
+        user = identity()
+        with user_session(pool, user) as conn:
+            _log(conn, user, "get_freight_options", reference)
+            known = {item.id for item in catalog.open_shipments(conn)}
+            if reference not in known | set(catalog.part_components(conn)):
+                return _unknown(reference)
+            options = [
+                asdict(item) for item in catalog.freight_options(conn, reference)
+            ]
+        text = "\n".join(map(str, options)) or "No options recorded"
+        return ToolResult(text=text, facts={"freight": {reference: options}})
 
     @server.tool()
     def list_suppliers() -> ToolResult:

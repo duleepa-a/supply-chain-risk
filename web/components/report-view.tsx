@@ -41,6 +41,15 @@ export function ReportView({ report }: { report: Report }) {
       </div>
 
       <Bullets
+        title="Shipping plan"
+        items={(report.freight ?? []).map(
+          (item) =>
+            `${item.reference}: ${item.method} via ${item.via}, ${item.transit_days} days, ` +
+            `USD ${item.cost_usd.toLocaleString("en-GB")} (${item.id})` +
+            (item.gap_days ? `. Stock runs out ${item.gap_days} days before it arrives` : ""),
+        )}
+      />
+      <Bullets
         title="Delay claims that disagree"
         items={report.duration_cases.map(
           (item) =>

@@ -5,7 +5,11 @@ from pydantic import BaseModel
 
 from supply_risk.access.models import Label, Role, UserContext
 from supply_risk.config import GraphSettings
-from supply_risk.dataset.scenarios import SHARED_SUB_SUPPLIER
+from supply_risk.dataset.scenarios import (
+    LATER_HIDDEN_LINKS,
+    LATER_SUBSTITUTES,
+    SHARED_SUB_SUPPLIER,
+)
 from supply_risk.graph.connect import create_driver
 from supply_risk.graph.models import Path, Relation
 from supply_risk.graph.service import GraphService
@@ -25,6 +29,10 @@ QUESTIONS: tuple[tuple[str, set[str]], ...] = (
     ("Brennwald Materials", {"HP-1"}),
     ("Kestrel Semiconductors", {"KP-1", "KE-2"}),
     ("Nordvik Chemicals", set()),
+    ("Mirefield Plastics", {"KB-1"}),
+    ("Tarn Polymers", {"OS-2"}),
+    ("Marlow Optics", {"CM-5"}),
+    ("Eastcliff Ceramics", set()),
 )
 
 
@@ -40,9 +48,10 @@ def score_links(store: GraphStore) -> None:
     expected = {
         "dependencies": {
             (link.sub_part, link.supplier_part_id)
-            for link in SHARED_SUB_SUPPLIER.hidden_links
+            for link in SHARED_SUB_SUPPLIER.hidden_links + LATER_HIDDEN_LINKS
         },
-        "substitutes": set(SHARED_SUB_SUPPLIER.approved_substitutes),
+        "substitutes": set(SHARED_SUB_SUPPLIER.approved_substitutes)
+        | {(part, old) for part, old, _ in LATER_SUBSTITUTES},
     }
     relations = {
         "dependencies": Relation.INPUT_TO,

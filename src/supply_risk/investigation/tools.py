@@ -16,7 +16,7 @@ from supply_risk.access.policy import can_read
 from supply_risk.database.session import user_session
 from supply_risk.graph.names import normalize_name
 from supply_risk.graph.service import GraphService
-from supply_risk.investigation.models import Disruption
+from supply_risk.investigation.models import Disruption, Kind
 from supply_risk.knowledge.search import SearchService
 from supply_risk.mcp_servers.client import McpGateway, Server
 from supply_risk.mcp_servers.factory import server_factory
@@ -25,7 +25,13 @@ from supply_risk.operations import catalog
 from supply_risk.world.feeds import EventFeeds
 
 EVENT_DAYS = timedelta(days=14)
-_FREE_TEXT = {"trace_impact", "read_notices", "search_documents", "check_events"}
+_FREE_TEXT = {
+    "trace_impact",
+    "read_notices",
+    "search_documents",
+    "check_events",
+    "find_shipments",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +73,14 @@ class Toolbox:
             ),
             (self.find_substitutes, "part code: approved replacement parts"),
             (self.check_candidate, "part code: qualification and sub-suppliers"),
+            (
+                self.find_shipments,
+                "port or supplier name: shipments not yet arrived",
+            ),
+            (
+                self.shipping_options,
+                "shipment ID or part code: ways to ship and how long they take",
+            ),
             (self.read_notices, "no argument: what notices say about restarting"),
             (self.search_documents, "question: passages from company documents"),
             (
@@ -90,9 +104,34 @@ class Toolbox:
         """Follow the graph from a disrupted company."""
         result = self._knowledge(user, "trace_impact", company=company)
         # Only the disrupted company itself decides what counts as exposed.
-        if normalize_name(company) != normalize_name(disruption.company):
+        # A port is not in the graph: its shipments decide instead.
+        if disruption.kind is Kind.PORT or not _is_disrupted(disruption, company):
             return Observation(result.text)
         return Observation(result.text, {"traced": {company: True}} | result.facts)
+
+    def find_shipments(
+        self, user: UserContext, disruption: Disruption, place: str
+    ) -> Observation:
+        """List open shipments. For a closed port they decide what is exposed."""
+        arguments = {"place": place}
+        result = self._mcp.call(user, Server.OPERATIONS, "find_shipments", arguments)
+        if disruption.kind is not Kind.PORT or not _is_disrupted(disruption, place):
+            return _seen(result)
+        exposed = {
+            item["supplier_part_id"]: item["component_id"]
+            for item in result.facts.get("shipments", {}).values()
+            if item["status"] == "held"
+        }
+        facts = {"traced": {place: True}, "exposed": exposed}
+        return Observation(result.text, result.facts | facts)
+
+    def shipping_options(
+        self, user: UserContext, disruption: Disruption, reference: str
+    ) -> Observation:
+        """List ways to move a shipment or part."""
+        arguments = {"reference": reference}
+        tool = "get_freight_options"
+        return _seen(self._mcp.call(user, Server.OPERATIONS, tool, arguments))
 
     def stock_cover(
         self, user: UserContext, disruption: Disruption, item: str
@@ -119,7 +158,8 @@ class Toolbox:
         self, user: UserContext, disruption: Disruption, part: str
     ) -> Observation:
         """Gather what decides whether a replacement part is usable."""
-        return _seen(self._knowledge(user, "check_candidate", part=part))
+        on = disruption.as_of.isoformat()
+        return _seen(self._knowledge(user, "check_candidate", part=part, as_of=on))
 
     def can_answer(self, user: UserContext, name: str, argument: str) -> bool:
         """Return whether a tool could say anything about an argument."""
@@ -129,6 +169,9 @@ class Toolbox:
             return True
         with user_session(self._pool, user) as conn:
             components = catalog.part_components(conn)
+            shipments = {item.id for item in catalog.open_shipments(conn)}
+        if name == "shipping_options":
+            return argument in shipments or argument in components
         if name in {"find_substitutes", "check_candidate"}:
             return argument in components
         if name == "orders_at_risk" and not can_read(user.role, Label.CUSTOMER):
@@ -176,6 +219,11 @@ class Toolbox:
 def _seen(result: ToolResult) -> Observation:
     """Pass a server's result on unchanged."""
     return Observation(result.text, result.facts)
+
+
+def _is_disrupted(disruption: Disruption, name: str) -> bool:
+    """Return whether a name means the disrupted company or port."""
+    return normalize_name(name) == normalize_name(disruption.company)
 
 
 def _component_of(item: str, components: dict[str, str]) -> str | None:

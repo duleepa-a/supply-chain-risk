@@ -25,7 +25,7 @@ from supply_risk.graph.indexer import GraphIndexer
 from supply_risk.graph.service import GraphService
 from supply_risk.graph.store import GraphStore
 from supply_risk.investigation.factory import create_investigations
-from supply_risk.investigation.models import Disruption, Mode, Plan, Task
+from supply_risk.investigation.models import Disruption, Kind, Mode, Plan, Task
 from supply_risk.investigation.service import (
     InvestigationService,
     NotAwaitingApprovalError,
@@ -342,3 +342,51 @@ def test_progress_is_streamed_and_listed(service: InvestigationService) -> None:
     assert newest.company == "Eastcliff Substrates"
     assert newest.outcome == "act"
     assert service.list_recent(user(Role.LOGISTICS_PLANNER, "tessmark")) == []
+
+
+@pytest.mark.parametrize("mode", list(Mode))
+def test_closed_port_is_rerouted_not_resourced(
+    service: InvestigationService, mode: Mode
+) -> None:
+    """Goods already shipped need another route, not another supplier."""
+    closed = Disruption(
+        kind=Kind.PORT,
+        company="Port of Kaohsiung",
+        duration_days=7,
+        as_of=date(2024, 7, 24),
+    )
+    report = service.start(user(Role.OPERATIONS_MANAGER), closed, mode).report
+    assert report["outcome"] == "act"
+    assert report["recommended_parts"] == ["FR-101"]
+    assert report["freight"][0]["via"] == "Taoyuan airport"
+    assert report["freight"][0]["gap_days"] == 0
+    assert "sourcing" not in {item["agent"] for item in report["trace"]}
+
+
+def test_expired_certificate_does_not_qualify(service: InvestigationService) -> None:
+    """The only replacement is rejected once its certificate has run out."""
+    buyer = user(Role.OPERATIONS_MANAGER)
+    report = service.start(buyer, disruption("Bexley Hinges", 28)).report
+    assert report["outcome"] == "needs_information"
+    assert "no contract or certificate" in report["rejected_parts"]["CJ-8"]
+
+
+def test_supplier_still_working_is_only_monitored(
+    service: InvestigationService,
+) -> None:
+    """A notice that work continues overrides short stock."""
+    buyer = user(Role.OPERATIONS_MANAGER)
+    report = service.start(buyer, disruption("Quillon Connectors", 14)).report
+    assert report["outcome"] == "monitor"
+
+
+def test_shipments_stay_inside_their_company(pool: ConnectionPool) -> None:
+    """The other tenant sees no shipments or shipping options."""
+    tools = Toolbox(pool, Mock(), Mock())
+    outsider = user(Role.OPERATIONS_MANAGER, "tessmark")
+    found = tools.find_shipments(outsider, EASTCLIFF, "Port of Kaohsiung")
+    assert found.facts == {"shipments": {}}
+    own = tools.shipping_options(outsider, EASTCLIFF, "SHP-7001").facts
+    assert [item["via"] for item in own["freight"]["SHP-7001"]] == ["Port Klang"]
+    other = tools.shipping_options(outsider, EASTCLIFF, "SHP-7002")
+    assert "nothing was checked" in other.text

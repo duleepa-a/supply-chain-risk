@@ -20,6 +20,8 @@ def _owner(gap: str) -> str:
     """Pick the specialist for a missing check."""
     if "notices" in gap:
         return "supplier_evidence"
+    if "shipment" in gap or "shipping" in gap:
+        return "logistics"
     return "sourcing" if "substitute" in gap or "candidate" in gap else "impact"
 
 
@@ -28,6 +30,8 @@ def _plan(prompt: str) -> Plan:
     missing = prompt.split("Still missing:\n")[1]
     if missing == "not yet checked":
         questions = [("impact", "Measure the impact"), ("supplier_evidence", "Docs")]
+        if "Disrupted port:" in prompt:
+            questions.append(("logistics", "Check the held shipments"))
     else:
         questions = [
             (_owner(gap), gap) for gap in re.findall(r"^- (.*)$", missing, re.M)
@@ -47,9 +51,19 @@ def _step(prompt: str) -> Step:
     for listed in re.findall(r"Approved substitutes for \S+: \[(.*)\]", prompt):
         candidates += re.findall(r"'([^']+)'", listed)
 
+    is_port = "This is a port" in prompt
     wanted = []
+    if "find_shipments" in tools and is_port:
+        wanted.append(("find_shipments", company))
+        held = re.findall(r"^(SHP-\d+): .*'status': 'held'", prompt, re.M)
+        if "shipping_options" in tools:
+            wanted += [("shipping_options", item) for item in held]
+    if "shipping_options" in tools:
+        asked = re.findall(r"Check shipping options of ([A-Z]+-\d+)", task)
+        wanted += [("shipping_options", item) for item in asked]
     if "stock_cover" in tools:
-        wanted.append(("trace_impact", company))
+        if not is_port:
+            wanted.append(("trace_impact", company))
         wanted += [("stock_cover", item) for item in components]
     if "read_notices" in tools:
         wanted.append(("read_notices", company))
@@ -57,6 +71,8 @@ def _step(prompt: str) -> Step:
         parts = named or ([] if task.startswith("Check") else affected)
         wanted += [("find_substitutes", part) for part in parts]
         wanted += [("check_candidate", part) for part in candidates]
+        if "shipping_options" in tools:
+            wanted += [("shipping_options", part) for part in candidates]
     elif "search_documents" in tools and "stock_cover" not in tools:
         wanted.append(("search_documents", company))
 

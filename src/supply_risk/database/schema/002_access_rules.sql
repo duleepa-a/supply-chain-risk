@@ -33,6 +33,8 @@ CALL protect_table('products',        quote_literal('general'));
 CALL protect_table('bom_lines',       quote_literal('general'));
 CALL protect_table('stock_levels',    quote_literal('general'));
 CALL protect_table('purchase_orders', quote_literal('general'));
+CALL protect_table('shipments',       quote_literal('general'));
+CALL protect_table('freight_options', quote_literal('general'));
 CALL protect_table('supplier_prices', quote_literal('pricing'));
 CALL protect_table('customer_orders', quote_literal('customer'));
 CALL protect_table('documents',       'label');

@@ -14,8 +14,10 @@ from supply_risk.domain.records import (
     BomLine,
     Component,
     CustomerOrder,
+    FreightOption,
     Product,
     PurchaseOrder,
+    Shipment,
     StockLevel,
     Supplier,
     SupplierPart,
@@ -47,6 +49,11 @@ TESSMARK = TenantData(
         CustomerOrder(
             "CO-1002", "Waverly Kitchens", "PRD-OVEN60", 1_100, date(2024, 4, 29)
         ),
+    ),
+    # The same ID as an Orvane shipment, on purpose.
+    shipments=(Shipment("SHP-7001", "KC-3", 2_000, "Port of Penang", "held", 35),),
+    freight_options=(
+        FreightOption("FR-101", "SHP-7001", "sea", "Port Klang", 38, 5_000),
     ),
     documents=(
         build_contract(

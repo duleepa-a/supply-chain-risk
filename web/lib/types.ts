@@ -25,9 +25,18 @@ export type Finding = {
 export type Evidence = { id: string; call: string; result: string };
 
 export type Report = {
-  disruption?: { company: string; duration_days: number; as_of: string };
+  disruption?: { kind?: string; company: string; duration_days: number; as_of: string };
   outcome: string;
   recommended_parts: string[];
+  freight?: {
+    id: string;
+    reference: string;
+    method: string;
+    via: string;
+    transit_days: number;
+    cost_usd: number;
+    gap_days: number | null;
+  }[];
   duration_cases: {
     days: number;
     outcome: string;

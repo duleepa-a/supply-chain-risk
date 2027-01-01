@@ -26,6 +26,8 @@ _RECORD_TABLES = (
     "stock_levels",
     "purchase_orders",
     "customer_orders",
+    "shipments",
+    "freight_options",
 )
 
 

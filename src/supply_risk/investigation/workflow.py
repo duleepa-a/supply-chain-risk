@@ -13,7 +13,7 @@ from supply_risk.access.models import UserContext
 from supply_risk.investigation.agents import SINGLE_AGENT, SPECIALISTS, run_agent
 from supply_risk.investigation.critic import accept_checks, review_request
 from supply_risk.investigation.decision import missing_checks, short_components
-from supply_risk.investigation.models import Disruption, Mode
+from supply_risk.investigation.models import Disruption, Kind, Mode
 from supply_risk.investigation.orchestrator import (
     accept_tasks,
     plan_request,
@@ -35,11 +35,16 @@ class Nodes:
     """The steps of the workflow."""
 
     def __init__(
-        self, model: LanguageModel, toolbox: Toolbox, critic_tier: Tier
+        self,
+        model: LanguageModel,
+        toolbox: Toolbox,
+        critic_tier: Tier,
+        use_critic: bool = False,
     ) -> None:
         self._model = model
         self._toolbox = toolbox
         self._critic_tier = critic_tier
+        self._use_critic = use_critic
 
     def orchestrate(
         self, state: State, runtime: Runtime[UserContext]
@@ -59,9 +64,8 @@ class Nodes:
         )
         tasks = accept_tasks(plan, state.get("completed", []), set(SPECIALISTS))
         tasks = tasks or tasks_for_gaps(state.get("gaps", []))
-        # Looking for replacements is pointless until code sees a shortage.
-        if not short_components(disruption, state.get("facts", {})):
-            tasks = [task for task in tasks if task.agent != "sourcing"]
+        idle = idle_agents(disruption, state.get("facts", {}))
+        tasks = [task for task in tasks if task.agent not in idle]
         return {
             "tasks": [task.model_dump() for task in tasks],
             "round": round_number,
@@ -112,7 +116,8 @@ class Nodes:
         if state["round"] > 1 and known <= state.get("known", 0):
             return {"gaps": gaps or state.get("gaps", []), "stalled": True}
         progress = {"known": known, "stalled": False}
-        if gaps or state["mode"] == Mode.SINGLE_AGENT:
+        single = state["mode"] == Mode.SINGLE_AGENT
+        if gaps or single or not self._use_critic:
             return progress | {"gaps": gaps}
 
         user = runtime.context
@@ -145,6 +150,18 @@ class Nodes:
         """Pause until a person decides. Nothing costly may run before this."""
         decision = interrupt({"outcome": state["report"]["outcome"]})
         return {"report": state["report"] | {"decision": decision}}
+
+
+def idle_agents(disruption: Disruption, facts: dict[str, Any]) -> set[str]:
+    """Return the specialists with nothing useful to do yet.
+
+    Nobody looks for replacements until code sees a shortage, and a closed
+    port needs a new route, not a new supplier.
+    """
+    if disruption.kind is Kind.PORT:
+        return {"sourcing"}
+    short = short_components(disruption, facts)
+    return set() if short else {"sourcing", "logistics"}
 
 
 def build_workflow(nodes: Nodes, checkpointer: BaseCheckpointSaver[str]) -> Workflow:

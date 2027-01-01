@@ -18,6 +18,8 @@ TABLE_LABELS = {
     "bom_lines": Label.GENERAL,
     "stock_levels": Label.GENERAL,
     "purchase_orders": Label.GENERAL,
+    "shipments": Label.GENERAL,
+    "freight_options": Label.GENERAL,
     "documents": Label.GENERAL,
     "chunks": Label.GENERAL,
     "supplier_prices": Label.PRICING,

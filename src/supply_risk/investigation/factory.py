@@ -21,7 +21,12 @@ def create_investigations(
     checkpointer: BaseCheckpointSaver[str],
     critic_tier: Tier = Tier.SMALL,
     feeds: EventFeeds | None = None,
+    use_critic: bool = False,
 ) -> InvestigationService:
-    """Build the service with its workflow."""
-    nodes = Nodes(model, Toolbox(pool, graph, search, feeds), critic_tier)
+    """Build the service with its workflow.
+
+    The critic is off: on the evaluation cases it changed no outcome.
+    """
+    toolbox = Toolbox(pool, graph, search, feeds)
+    nodes = Nodes(model, toolbox, critic_tier, use_critic)
     return InvestigationService(pool, build_workflow(nodes, checkpointer))

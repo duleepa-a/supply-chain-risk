@@ -98,6 +98,30 @@ CREATE TABLE customer_orders (
     FOREIGN KEY (tenant_id, product_id) REFERENCES products
 );
 
+CREATE TABLE shipments (
+    tenant_id        text NOT NULL,
+    id               text NOT NULL,
+    supplier_part_id text NOT NULL,
+    units            integer NOT NULL CHECK (units > 0),
+    origin_port      text NOT NULL,
+    status           text NOT NULL CHECK (status IN ('held', 'in_transit')),
+    transit_days     integer NOT NULL CHECK (transit_days > 0),
+    PRIMARY KEY (tenant_id, id),
+    FOREIGN KEY (tenant_id, supplier_part_id) REFERENCES supplier_parts
+);
+
+-- reference is a shipment ID or a supplier part code.
+CREATE TABLE freight_options (
+    tenant_id    text NOT NULL REFERENCES tenants,
+    id           text NOT NULL,
+    reference    text NOT NULL,
+    method       text NOT NULL,
+    via          text NOT NULL,
+    transit_days integer NOT NULL CHECK (transit_days > 0),
+    cost_usd     integer NOT NULL CHECK (cost_usd >= 0),
+    PRIMARY KEY (tenant_id, id)
+);
+
 CREATE TABLE documents (
     tenant_id   text NOT NULL REFERENCES tenants,
     id          text NOT NULL,

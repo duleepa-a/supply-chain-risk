@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from supply_risk.access.models import UserContext
-from supply_risk.investigation.models import Disruption, Finding, Step
+from supply_risk.investigation.models import Disruption, Finding, Kind, Step
 from supply_risk.investigation.state import merge_facts
 from supply_risk.investigation.tools import Toolbox
 from supply_risk.llm.models import LlmRequest, Tier
@@ -34,7 +34,7 @@ SPECIALISTS = {
             "impact",
             "You measure how far the disruption spreads. Trace the company, then "
             "check stock cover for every affected component.",
-            ("trace_impact", "stock_cover", "orders_at_risk"),
+            ("trace_impact", "find_shipments", "stock_cover", "orders_at_risk"),
         ),
         AgentSpec(
             "supplier_evidence",
@@ -48,6 +48,13 @@ SPECIALISTS = {
             "candidate, and note capacity limits found in documents.",
             ("find_substitutes", "check_candidate", "search_documents"),
         ),
+        AgentSpec(
+            "logistics",
+            "You find out whether goods can arrive in time. For a closed port, "
+            "find the shipments through it and check the shipping options of each "
+            "held one. For a replacement part, check its shipping options.",
+            ("find_shipments", "shipping_options", "check_events"),
+        ),
     )
 }
 
@@ -55,9 +62,10 @@ SINGLE_AGENT = AgentSpec(
     "single",
     "You do the whole investigation: trace the company, read its notices, check "
     "stock cover, find substitutes for affected parts that will run out, and "
-    "check each one.",
+    "check each one and its shipping options. If a port is disrupted, find the "
+    "shipments through it and check their shipping options instead.",
     tuple(dict.fromkeys(t for spec in SPECIALISTS.values() for t in spec.tools)),
-    max_steps=12,
+    max_steps=16,
 )
 
 
@@ -126,12 +134,14 @@ def _request(
     history = "\n".join(
         f"[{item['id']}] {item['call']}\n{item['result']}" for item in evidence
     )
+    is_port = disruption.kind is Kind.PORT
+    note = "This is a port, not a supplier.\n" if is_port else ""
     return LlmRequest(
         purpose=f"agent:{spec.name}",
         tier=Tier.SMALL,
         system=f"{_RULES}\n\n{spec.instructions}",
         prompt=(
-            f"Disrupted company: {disruption.company}\n"
+            f"Disrupted company: {disruption.company}\n{note}"
             f"Expected duration: {disruption.duration_days} days from "
             f"{disruption.as_of}\n"
             f"Report: {disruption.description or 'none'}\n"

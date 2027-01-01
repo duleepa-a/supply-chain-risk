@@ -8,6 +8,7 @@ from supply_risk.investigation.decision import (
     assess_candidates,
     decide,
     duration_cases,
+    freight_plan,
     missing_checks,
 )
 from supply_risk.investigation.models import Disruption
@@ -21,7 +22,9 @@ def build_report(state: State, role: Role) -> dict[str, Any]:
     outcome, recommended = decide(disruption, facts)
 
     # Always stated by role, so it reveals nothing about hidden records.
-    not_assessed = ["Supplier capacity and price are not verified."]
+    not_assessed = [
+        "Supplier capacity and price, and free space on a route, are not verified."
+    ]
     if not can_read(role, Label.CUSTOMER):
         not_assessed.append("Customer impact is not assessed for this role.")
 
@@ -30,6 +33,7 @@ def build_report(state: State, role: Role) -> dict[str, Any]:
         "outcome": outcome.value,
         "recommended_parts": recommended,
         "duration_cases": duration_cases(disruption, facts),
+        "freight": freight_plan(facts, recommended),
         "rejected_parts": {
             part: reasons
             for part, reasons in assess_candidates(facts).items()

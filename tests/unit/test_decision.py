@@ -6,10 +6,17 @@ from typing import Any
 
 import pytest
 
-from supply_risk.analysis.notices import stated_days
+from supply_risk.analysis.certificates import is_valid_on
+from supply_risk.analysis.notices import says_operating, stated_days
 from supply_risk.investigation.critic import accept_checks
 from supply_risk.investigation.decision import decide, duration_cases, missing_checks
-from supply_risk.investigation.models import Check, Disruption, Outcome, Review
+from supply_risk.investigation.models import (
+    Check,
+    Disruption,
+    Kind,
+    Outcome,
+    Review,
+)
 from supply_risk.llm.quota import DailyQuota, QuotaExhaustedError
 
 DISRUPTION = Disruption(company="Xco", duration_days=21, as_of=date(2024, 4, 3))
@@ -30,6 +37,7 @@ def facts(days_cover: int = 7, **candidate: object) -> dict[str, Any]:
         "stock": {"C": {"days_cover": days_cover}},
         "substitutes": {"A": ["B"]},
         "candidates": {"B": info},
+        "freight": {"B": []},
     }
 
 
@@ -116,3 +124,66 @@ def test_daily_quota(tmp_path: Path) -> None:
         quota.take("m")
     day[0] = "2024-04-04"
     quota.take("m")
+
+
+PORT = Disruption(
+    kind=Kind.PORT, company="Port of X", duration_days=7, as_of=date(2024, 7, 24)
+)
+
+
+def port_facts(days_cover: int, **options: int) -> dict[str, Any]:
+    """Build facts for one held shipment with options as ID=days."""
+    return {
+        "traced": {"Port of X": True},
+        "notices_read": {"Port of X": True},
+        "exposed": {"A": "C"},
+        "stock": {"C": {"days_cover": days_cover}},
+        "shipments": {"S": {"component_id": "C", "status": "held", "transit_days": 28}},
+        "freight": {
+            "S": [
+                {"id": key, "transit_days": days, "cost_usd": 100 - days}
+                for key, days in options.items()
+            ]
+        },
+    }
+
+
+def test_held_goods_still_need_to_travel_after_the_port_opens() -> None:
+    """Stock must outlast the closure and the voyage together."""
+    assert decide(PORT, port_facts(35)) == (Outcome.MONITOR, [])
+    assert decide(PORT, port_facts(34))[0] is Outcome.NEEDS_INFORMATION
+
+
+def test_cheapest_option_that_arrives_in_time_is_chosen() -> None:
+    """A cheaper option that lands too late is not used."""
+    facts_ = port_facts(15, fast=4, slower=6, late=33)
+    assert decide(PORT, facts_) == (Outcome.ACT, ["slower"])
+
+
+def test_unchecked_shipment_blocks_an_outcome() -> None:
+    """Options of a held shipment must be looked up."""
+    incomplete = port_facts(15)
+    del incomplete["freight"]
+    assert "Check shipping options of S" in missing_checks(PORT, incomplete)
+
+
+def test_work_continuing_means_monitor_unless_a_notice_gives_a_delay() -> None:
+    """An operating notice does not override a stated delay."""
+    running = facts() | {"operating": {"N1": True}}
+    assert decide(DISRUPTION, running) == (Outcome.MONITOR, [])
+    mixed = running | {"notice_days": {"N2": 21}}
+    assert decide(DISRUPTION, mixed) == (Outcome.ACT, ["B"])
+
+
+def test_certificate_end_date_is_respected() -> None:
+    """A certificate holds up to and including its last day."""
+    text = "This certificate is valid until 2024-01-31."
+    assert is_valid_on(text, date(2024, 1, 31))
+    assert not is_valid_on(text, date(2024, 2, 1))
+    assert is_valid_on("No end date is given.", date(2030, 1, 1))
+
+
+def test_only_a_clear_statement_counts_as_operating() -> None:
+    """A stoppage is never read as normal work."""
+    assert says_operating("Production is continuing normally.")
+    assert not says_operating("Production has stopped. We expect to restart soon.")

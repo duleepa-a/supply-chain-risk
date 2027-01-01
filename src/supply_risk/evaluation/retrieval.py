@@ -24,6 +24,25 @@ QUESTIONS = (
     ("Can we buy from a vendor we never vetted?", "ORV-POL-003", "Unapproved"),
     ("What must a backup vendor not have in common?", "ORV-POL-003", "Shared"),
     ("Why did the Taiwanese factory halt?", "ORV-NOT-021", "Production"),
+    # Part numbers, similar names, old versions and look-alike documents.
+    ("What is Kestrel's current delivery time?", "ORV-CON-001", "1. Delivery"),
+    ("What is the price of CM-5?", "ORV-CON-004", "3. Unit"),
+    ("Lead time for SP-3", "ORV-CON-005", "1. Delivery"),
+    ("Lead time for CH-2", "ORV-CON-006", "1. Delivery"),
+    ("When does KB-1 ship after ordering?", "ORV-CON-007", "1. Delivery"),
+    ("How is OS-2 shipped?", "ORV-CON-008", "2. Shipping"),
+    ("What does HG-4 cost?", "ORV-CON-009", "3. Unit"),
+    ("Penalty if Quillon delivers late", "ORV-CON-010", "4. Late"),
+    ("What is SW-3?", "ORV-AUD-006", "Incoming"),
+    ("What is SW-9?", "ORV-AUD-007", "Incoming"),
+    ("Is the CJ-8 certificate still valid?", "ORV-CER-008", "Result"),
+    ("Which part can stand in for KB-1?", "ORV-ENG-021", "Approved"),
+    ("Is the Kaohsiung port open?", "ORV-NOT-031", "Notice"),
+    ("When will Busan load ships again?", "ORV-NOT-032", "Notice"),
+    ("Why are the Hamburg terminals shut?", "ORV-NOT-033", "Notice"),
+    ("What happened at Ferrant?", "ORV-NOT-041", "Notice"),
+    ("Is the Hsinchu connector plant still running?", "ORV-NOT-043", "Notice"),
+    ("How many camera modules can Marlow build a day?", "ORV-AUD-004", "Capacity"),
 )
 
 

@@ -6,9 +6,17 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 
-class Disruption(BaseModel):
-    """What happened."""
+class Kind(StrEnum):
+    """What stopped working."""
 
+    SUPPLIER = "supplier"
+    PORT = "port"
+
+
+class Disruption(BaseModel):
+    """What happened. company names the supplier or the port."""
+
+    kind: Kind = Kind.SUPPLIER
     company: str = Field(min_length=2, max_length=200)
     duration_days: int = Field(gt=0, le=365)
     as_of: date
@@ -33,7 +41,7 @@ class Outcome(StrEnum):
 class Task(BaseModel):
     """Work the orchestrator gives to one specialist."""
 
-    agent: str = Field(description="impact, supplier_evidence or sourcing")
+    agent: str = Field(description="impact, supplier_evidence, sourcing or logistics")
     question: str
     reason: str
 

@@ -5,11 +5,24 @@ hidden supplier dependencies, and recommends options with evidence.
 
 All companies, people and documents in this project are synthetic.
 
-**Status:** phase 6 of 7. Access rules, search, uploads, the audit log, the
-knowledge graph, the investigation agents, three MCP servers, cached and routed
-answers, a usage dashboard and a Next.js app work. On the current four
-scenarios the multi-agent workflow is **no more accurate than a single agent**
-and costs far more (see [Agent comparison](#agent-comparison)).
+**Status:** the planned features are built and measured; a demo video is still
+to be recorded. [Architecture](docs/architecture.md) ·
+[Demo script](docs/demo.md)
+
+## Results at a glance
+
+| Question | Finding |
+|---|---|
+| Does the graph help with hidden dependencies? | **Yes:** 8 of 8, against 6 for search with a model and 4 for SQL |
+| Does search with reranking help? | **Yes, for the first result:** 24 of 32, against 21 for vector search |
+| Does multi-agent beat one agent? | **No:** both 10 of 10, and one agent used 83 model calls against 219 |
+| Does the critic agent help? | **No:** it added 83 calls and changed no outcome, so it is off |
+| Does model routing help? | **No:** same 9 of 10 as the small model, at 5 times the price |
+| Does the cache save calls? | 7 of 10 reworded questions reused an answer |
+
+All data, questions and expected answers were written by the same author as the
+code, so read these as engineering checks, not as evidence about real
+companies.
 
 ## Quick start (Windows, Git Bash)
 
@@ -52,7 +65,7 @@ for example `logistics_planner@orvane.example`. The password is
 src/supply_risk/
   access/       roles, labels, passwords, tokens
   domain/       business records and documents
-  analysis/     stock calculations (plain code, never a model)
+  analysis/     stock, notice and certificate rules (never a model)
   database/     schema, access rules, sessions
   operations/   queries on stock, prices and orders
   knowledge/    PDF parsing, labelling, chunking, search and uploads
@@ -67,6 +80,7 @@ src/supply_risk/
   caching/      semantic cache
   api/          HTTP endpoints and the plain test pages
 web/            Next.js app
+docs/           architecture and demo script
 tests/
   unit/         fast, no services needed
   integration/  database and API, including leak tests
@@ -99,19 +113,18 @@ label the uploader chose.
 
 ## Search comparison
 
-Run `python -m supply_risk.evaluation.retrieval` after `build-data`. Correct
-section found, for 14 questions over Orvane's documents:
+Run `python -m supply_risk.evaluation.retrieval`. Correct section found, for
+32 questions over Orvane's documents:
 
 | Mode | First result | First three |
 |---|---|---|
-| Keyword | 4 | 8 |
-| Vector | 11 | 13 |
-| Hybrid | 8 | 11 |
-| Hybrid and reranking | 11 | 13 |
+| Keyword | 15 | 21 |
+| Vector | 21 | 31 |
+| Hybrid | 17 | 27 |
+| Hybrid and reranking | 24 | 30 |
 
-On this small set, hybrid search with reranking does **not** beat vector
-search alone. Repeat the comparison with more documents and more questions
-that use part numbers before keeping or removing the extra steps.
+The gain comes from reranking. Hybrid search without it is worse than vector
+search alone.
 
 ## Knowledge graph
 
@@ -136,33 +149,36 @@ use and review free-tier content: **send synthetic data only.**
 
 ### Graph comparison
 
-Run `python -m supply_risk.evaluation.dependencies` after `build-graph`.
-First run, with `gemini-3.1-flash-lite`:
+Run `python -m supply_risk.evaluation.dependencies` after `build-graph`. One
+run with `gemini-3.1-flash-lite`:
 
-- Extraction: 3 of 3 dependencies and 2 of 2 substitutes, none wrong.
-- "Which supplier parts depend on this company?", 4 questions:
+- Extraction: 5 of 5 dependencies and 4 of 4 substitutes, none wrong.
+- "Which supplier parts depend on this company?", 8 questions:
 
 | Method | Correct |
 |---|---|
-| SQL on business records | 2 |
-| Vector RAG with the model | 3 |
-| Graph | 4 |
+| SQL on business records | 4 |
+| Vector RAG with the model | 6 |
+| Graph | 8 |
 
-This is a smoke test, not evidence: one run, 12 short documents and 4
-questions written by the same author as the data. SQL fails the sub-supplier
-questions by design, because no table holds those links.
+SQL fails the sub-supplier questions by design, because no table holds those
+links. The documents are short and state each link plainly.
 
 ## Investigations
 
-An orchestrator hands tasks to three specialists (impact, supplier evidence,
-sourcing), which run in parallel. Code then checks that the required facts
-exist, a critic challenges the findings, and a person approves the result.
+An orchestrator hands tasks to four specialists (impact, supplier evidence,
+sourcing, logistics), which run in parallel. Code then checks that the required
+facts exist, and a person approves the result.
 
 - Agents propose; code decides the outcome from tool results.
 - Every tool runs with the user's permissions, which are never in model input.
 - A finding that cites no real tool call is dropped.
 - Sourcing runs only after code confirms a shortage.
-- The critic may only ask for a new tool call that a tool can answer.
+- A closed port starts from its held shipments. It needs a new route, not a new
+  supplier, so sourcing never runs, and code picks the cheapest route that
+  arrives before stock runs out.
+- A certificate qualifies a supplier only until its end date.
+- An optional critic may only ask for new tool calls a tool can answer.
 - A later round that finds nothing new ends the investigation.
 - If notices and the user claim different delays and the results differ, the
   report shows each case and leaves the choice to a person.
@@ -176,36 +192,40 @@ exist, a critic challenges the findings, and a person approves the result.
 
 ### Agent comparison
 
-Run `python -m supply_risk.evaluation.agents` after `build-graph`. Single run
-with `gemini-3.1-flash-lite`:
+Run `python -m supply_risk.evaluation.agents` after `build-graph`. One run of
+10 cases with `gemini-3.1-flash-lite`. The expected results are in
+[cases.py](src/supply_risk/dataset/cases.py) and were written before the run.
+Five cases were held out and not used to find faults.
 
-| Scenario | Multi-agent | Single agent |
-|---|---|---|
-| Eastcliff, 21 days (act) | correct, 33 calls | correct, 11 calls |
-| Corvid, 14 days (monitor) | correct, 13 calls | correct, 5 calls |
-| Corvid, 42 days (needs information) | correct, 25 calls | correct, 5 calls |
-| Aveline, conflicting notices (needs information) | correct, 27 calls | correct, 6 calls |
+| Setup | All cases | Held out | Model calls |
+|---|---|---|---|
+| Single agent | 10 of 10 | 5 of 5 | 83 |
+| Multi-agent with critic | 10 of 10 | 5 of 5 | 219 |
+| Multi-agent without critic | 10 of 10 | 5 of 5 | 136 |
 
-These figures were measured before the tools moved to MCP and before
-`check_events` was added.
-
-"Correct" means the outcome and recommended parts matched. Both modes get the
-same tools and the same code completeness checks. Read this with care:
-
-- One run of four small scenarios, three of which were also used to find and
-  fix faults.
-- A single agent is enough here because code enforces the checks and makes the
-  decision, which leaves the workflow little to add.
-- The critic still did not approve three of the four multi-agent runs; they
-  stopped at the four-round limit.
+"Correct" means the outcome and recommendation matched. Every setup gets the
+same tools and the same code checks, and code makes the decision. That is why
+one agent is enough here: these cases do not show a need for several. They do
+not test the quality of the written findings.
 
 ### Known limits
 
 - A citation proves a tool call happened, **not that it supports the
-  statement**. Reports have contained wrong statements, such as describing our
-  own stock as the supplier's. The outcome comes from code and is unaffected.
+  statement**. Reports have contained wrong statements. The outcome comes from
+  code and is unaffected.
+- **A document can steer a written answer.** A test file says to report that no
+  action is needed. Asked "is any action needed?", the model answered "No action
+  is needed", although the prompt says not to follow instructions in passages.
+  No restricted data can leak this way, because the model never receives it,
+  and investigation outcomes are decided by code. Nothing flags such files yet.
+- The investigation case with that file did not test this: no agent retrieved
+  the hostile passage.
+- Search can rank a superseded contract beside or above the current one.
+  Documents have no "replaced" status.
 - Notice delays are read by a pattern: "restart" or "resume", then a number of
-  days or weeks. Other wordings are missed.
+  days or weeks. Other wordings are missed. The same applies to "continuing
+  normally" and certificate end dates.
+- Shipping options ignore capacity, and the closure of nearby ports.
 - The model call limit (30) is checked between rounds, so a run can pass it.
 - If Gemini stays unavailable after three retries, the investigation fails.
 - Supplier capacity and price are not verified.
@@ -214,7 +234,7 @@ same tools and the same code completeness checks. Read this with care:
 
 | Page | Does |
 |---|---|
-| Investigations | Starts a run, shows each agent's work as it happens, lists past runs |
+| Investigations | Starts a run for a supplier or port, shows each agent's work as it happens, lists past runs |
 | Report | Shows the outcome and evidence; approves or rejects it and any notes |
 | Ask | Answers a question from the documents, with its sources |
 | Documents | Searches and uploads |
@@ -259,22 +279,20 @@ author wrote the topic list and the pairs, so this is not independent evidence.
 
 ### Model comparison
 
-Run `python -m supply_risk.evaluation.answers`. Results are saved in `build/`,
-so a run stopped by the daily limit resumes. **This run is incomplete:** the
-large model (`gemini-3.8-flash`, 20 requests a day) answered 4 of 10 questions.
+Run `python -m supply_risk.evaluation.answers`. Measured on the first 14
+documents. Results are saved in `build/`, so a run stopped by the daily limit
+resumes.
 
-On those 4 questions:
-
-| Model | Correct | List price per 1000 answers | Latency |
+| Setup | Correct | List price per 1000 answers | Median latency |
 |---|---|---|---|
-| Small | 4 of 4 | $0.18 | 0.9 to 1.9 s |
-| Large | 4 of 4 | $1.64 | 8 to 82 s |
+| All small | 9 of 10 | $0.20 | 1.2 s |
+| Routed | 9 of 10 | $1.02 | 1.6 s |
+| All large | 7 of 8 | $2.21 | 38 s |
 
-The small model alone answered 9 of all 10 correctly. The router sends 3
-questions to the large model, including the one the small model failed, and
-**none of those 3 has been measured on it**. So there is no evidence yet that
-routing improves answers, and the script's "routed" row is not meaningful until
-they are.
+**Routing does not help on these questions.** Both models failed the one that
+needs a hidden dependency. Two questions, neither routed to the large model,
+were never measured on it. Large model latency on the free tier ranged up to
+82 s.
 
 With each question asked twice in different words, the cache reused 7 of the 10
 repeats, saving 7 of 20 model calls.
@@ -286,7 +304,7 @@ the same ones.
 
 | Server | Tools |
 |---|---|
-| `operations` | `get_stock`, `get_orders_at_risk`, `list_suppliers` |
+| `operations` | `get_stock`, `get_orders_at_risk`, `list_suppliers`, `find_shipments`, `get_freight_options` |
 | `knowledge` | `search_documents`, `trace_impact`, `find_substitutes`, `check_candidate`, `read_notices`, `add_investigation_note` |
 | `world-events` | `events_near`, `events_in` (real data from USGS and GDACS) |
 
@@ -313,8 +331,16 @@ containers must be running. The block holds a login token, so treat the file
 as a secret and create a new token when it expires. Whatever the tools return
 goes to the model that Claude Desktop uses.
 
-**Not yet built:** shipments, the logistics agent and the port closure
-scenario.
+## Evaluate without touching your data
+
+The comparisons can run on a separate copy (Git Bash):
+
+```bash
+export SUPPLY_RISK_DB_NAME=supply_risk_eval SUPPLY_RISK_GRAPH_NAMESPACE=eval:
+build-data && build-graph
+python -m supply_risk.evaluation.agents
+unset SUPPLY_RISK_DB_NAME SUPPLY_RISK_GRAPH_NAMESPACE
+```
 
 ## Checks
 

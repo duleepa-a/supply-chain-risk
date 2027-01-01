@@ -89,3 +89,30 @@ class CustomerOrder:
     product_id: str
     units: int
     due_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class Shipment:
+    """Parts that left the supplier and have not arrived.
+
+    A held shipment is still waiting at its origin port.
+    """
+
+    id: str
+    supplier_part_id: str
+    units: int
+    origin_port: str
+    status: str
+    transit_days: int
+
+
+@dataclass(frozen=True, slots=True)
+class FreightOption:
+    """One way to move a held shipment or a new order."""
+
+    id: str
+    reference: str
+    method: str
+    via: str
+    transit_days: int
+    cost_usd: int

@@ -45,3 +45,26 @@ SHARED_SUB_SUPPLIER = ScenarioAnswer(
 )
 
 SCENARIOS = (SHARED_SUB_SUPPLIER,)
+
+# Dependencies and substitutes stated only in the later documents.
+LATER_HIDDEN_LINKS = (
+    HiddenLink(
+        sub_supplier="Mirefield Plastics",
+        sub_part="SW-3",
+        supplier_part_id="KB-1",
+        document_id="ORV-AUD-006",
+        quote="KB-1 keyboards use switch set SW-3",
+    ),
+    HiddenLink(
+        sub_supplier="Tarn Polymers",
+        sub_part="SW-9",
+        supplier_part_id="OS-2",
+        document_id="ORV-AUD-007",
+        quote="OS-2 keyboards use switch set SW-9",
+    ),
+)
+# (replacement, part replaced, the sentence that says so)
+LATER_SUBSTITUTES = (
+    ("OS-2", "KB-1", "OS-2 may replace KB-1"),
+    ("CJ-8", "HG-4", "CJ-8 may replace HG-4"),
+)

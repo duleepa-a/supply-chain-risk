@@ -8,11 +8,11 @@ def find_problems(tenant: TenantData, scenario: ScenarioAnswer) -> list[str]:
     """Return every disagreement between a tenant's data and an answer."""
     problems = _check_impact(tenant, scenario)
     for link in scenario.hidden_links:
-        problems += _check_hidden_link(tenant, link)
+        problems += check_hidden_link(tenant, link)
     return problems
 
 
-def _check_hidden_link(tenant: TenantData, link: HiddenLink) -> list[str]:
+def check_hidden_link(tenant: TenantData, link: HiddenLink) -> list[str]:
     """Check that a link is in its document but not in business records."""
     problems = []
     texts = {document.id: document.text for document in tenant.documents}

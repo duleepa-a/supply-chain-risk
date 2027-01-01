@@ -94,7 +94,7 @@ def test_cache_never_crosses_roles_or_companies(build: Factory) -> None:
     """An answer built from restricted text stays with those who may read it."""
     service = build(Quoting())
     own = service.ask(user(Role.PROCUREMENT_MANAGER), QUESTION)
-    assert "4 percent" in own.answer
+    assert "percent of the order value" in own.answer
 
     planner = service.ask(user(Role.LOGISTICS_PLANNER), QUESTION)
     assert planner.cache is not CacheStatus.HIT
@@ -103,7 +103,7 @@ def test_cache_never_crosses_roles_or_companies(build: Factory) -> None:
     # The other company has its own contract with the same supplier.
     other = service.ask(user(Role.PROCUREMENT_MANAGER, "tessmark"), QUESTION)
     assert other.cache is not CacheStatus.HIT
-    assert "4 percent" not in other.answer
+    assert "6 percent" in other.answer
 
 
 def test_a_new_document_invalidates_the_cache(

@@ -43,3 +43,10 @@ def _run_schema_files(conn: Connection) -> None:
     scripts = [item for item in folder.iterdir() if item.name.endswith(".sql")]
     for script in sorted(scripts, key=lambda item: item.name):
         conn.execute(script.read_text(encoding="utf-8").encode())
+
+
+def ensure_database(maintenance: Connection, name: str) -> None:
+    """Create a database if it does not exist. The connection must autocommit."""
+    query = "SELECT 1 FROM pg_database WHERE datname = %s"
+    if maintenance.execute(query, [name]).fetchone() is None:
+        maintenance.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))

@@ -4,7 +4,11 @@ import re
 
 from pydantic import BaseModel
 
-from supply_risk.dataset.scenarios import SHARED_SUB_SUPPLIER
+from supply_risk.dataset.scenarios import (
+    LATER_HIDDEN_LINKS,
+    LATER_SUBSTITUTES,
+    SHARED_SUB_SUPPLIER,
+)
 from supply_risk.graph.extraction import Dependency, Extraction, Substitute
 from supply_risk.llm.models import ProviderReply
 
@@ -25,14 +29,17 @@ class AnswerKeyProvider:
                 passage=int(number),
                 quote=link.quote,
             )
-            for link in SHARED_SUB_SUPPLIER.hidden_links
+            for link in SHARED_SUB_SUPPLIER.hidden_links + LATER_HIDDEN_LINKS
             for number, text in passages.items()
             if link.quote in text
         ]
-        quote = "LP-1 and HP-1 may replace KP-1"
+        stated = [
+            (part, old, "LP-1 and HP-1 may replace KP-1")
+            for part, old in SHARED_SUB_SUPPLIER.approved_substitutes
+        ]
         substitutes = [
             Substitute(part=part, replaces=old, passage=int(number), quote=quote)
-            for part, old in SHARED_SUB_SUPPLIER.approved_substitutes
+            for part, old, quote in (*stated, *LATER_SUBSTITUTES)
             for number, text in passages.items()
             if quote in text
         ]

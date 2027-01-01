@@ -1,11 +1,13 @@
 """Business record queries used by the MCP tools."""
 
 from dataclasses import dataclass
+from datetime import date
 
 from psycopg import Connection
 from psycopg.rows import class_row
 
-from supply_risk.domain.records import CustomerOrder
+from supply_risk.analysis.certificates import is_valid_on
+from supply_risk.domain.records import CustomerOrder, FreightOption
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,18 +92,67 @@ def orders_using(
     return orders, (row[0] if row and row[0] else 1)
 
 
-def supplier_of(conn: Connection, part: str) -> PartSupplier | None:
-    """Return a part's supplier. A contract or certificate qualifies them."""
-    with conn.cursor(row_factory=class_row(PartSupplier)) as cursor:
+def supplier_of(conn: Connection, part: str, on: date) -> PartSupplier | None:
+    """Return a part's supplier.
+
+    A contract, or a certificate still valid on the date, qualifies them.
+    """
+    row = conn.execute(
+        "SELECT s.id, s.name, p.component_id FROM supplier_parts AS p "
+        "JOIN suppliers AS s ON s.id = p.supplier_id WHERE p.id = %s",
+        [part],
+    ).fetchone()
+    if row is None:
+        return None
+    supplier_id, name, component = row
+    documents = conn.execute(
+        "SELECT d.category, string_agg(c.content, ' ') FROM documents AS d "
+        "JOIN chunks AS c ON c.document_id = d.id "
+        "WHERE d.supplier_id = %s AND d.category IN ('contract', 'certificate') "
+        "GROUP BY d.id, d.category",
+        [supplier_id],
+    ).fetchall()
+    qualified = any(
+        category == "contract" or is_valid_on(text, on) for category, text in documents
+    )
+    return PartSupplier(name, component, qualified)
+
+
+@dataclass(frozen=True, slots=True)
+class OpenShipment:
+    """A shipment with the component and supplier it belongs to."""
+
+    id: str
+    supplier_part_id: str
+    component_id: str
+    supplier: str
+    units: int
+    origin_port: str
+    status: str
+    transit_days: int
+
+
+def open_shipments(conn: Connection) -> list[OpenShipment]:
+    """Return every shipment that has not arrived."""
+    with conn.cursor(row_factory=class_row(OpenShipment)) as cursor:
         return cursor.execute(
-            "SELECT s.name, p.component_id, EXISTS ("
-            "  SELECT 1 FROM documents AS d WHERE d.supplier_id = s.id"
-            "  AND d.category IN ('contract', 'certificate')"
-            ") AS qualified "
-            "FROM supplier_parts AS p "
-            "JOIN suppliers AS s ON s.id = p.supplier_id WHERE p.id = %s",
-            [part],
-        ).fetchone()
+            "SELECT h.id, h.supplier_part_id, p.component_id, s.name AS supplier, "
+            "h.units, h.origin_port, h.status, h.transit_days "
+            "FROM shipments AS h "
+            "JOIN supplier_parts AS p ON p.id = h.supplier_part_id "
+            "JOIN suppliers AS s ON s.id = p.supplier_id ORDER BY h.id"
+        ).fetchall()
+
+
+def freight_options(conn: Connection, reference: str) -> list[FreightOption]:
+    """Return ways to move a shipment or part, fastest first."""
+    with conn.cursor(row_factory=class_row(FreightOption)) as cursor:
+        return cursor.execute(
+            "SELECT id, reference, method, via, transit_days, cost_usd "
+            "FROM freight_options WHERE reference = %s "
+            "ORDER BY transit_days, cost_usd",
+            [reference],
+        ).fetchall()
 
 
 @dataclass(frozen=True, slots=True)

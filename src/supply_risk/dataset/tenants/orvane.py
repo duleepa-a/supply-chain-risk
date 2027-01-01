@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from supply_risk.dataset.documents.contracts import ContractTerms, build_contract
 from supply_risk.dataset.models import TenantData
+from supply_risk.dataset.tenants import orvane_parts as parts
+from supply_risk.dataset.tenants import orvane_ports as ports
 from supply_risk.domain.documents import Document, DocumentCategory, Section
 from supply_risk.domain.records import (
     BomLine,
@@ -233,12 +235,22 @@ _CONFLICTING_NOTICES = (
 ORVANE = TenantData(
     id="orvane",
     name=_NAME,
-    suppliers=(_KESTREL, _LUMORA, _HALVORSEN, _CORVID, _AVELINE),
+    suppliers=(
+        _KESTREL,
+        _LUMORA,
+        _HALVORSEN,
+        _CORVID,
+        _AVELINE,
+        *ports.SUPPLIERS,
+        *parts.SUPPLIERS,
+    ),
     components=(
         Component("CMP-P1", "Performance processor"),
         Component("CMP-E2", "Efficiency processor"),
         Component("CMP-BAT", "Battery pack"),
         Component("CMP-SCR", "Display panel"),
+        *ports.COMPONENTS,
+        *parts.COMPONENTS,
     ),
     supplier_parts=(
         SupplierPart("KP-1", _KESTREL.id, "CMP-P1"),
@@ -247,6 +259,8 @@ ORVANE = TenantData(
         SupplierPart("HP-1", _HALVORSEN.id, "CMP-P1"),
         SupplierPart("CB-7", _CORVID.id, "CMP-BAT"),
         SupplierPart("AD-1", _AVELINE.id, "CMP-SCR"),
+        *ports.SUPPLIER_PARTS,
+        *parts.SUPPLIER_PARTS,
     ),
     supplier_prices=(
         _KP1_PRICE,
@@ -255,6 +269,8 @@ ORVANE = TenantData(
         _HP1_PRICE,
         _CB7_PRICE,
         _AD1_PRICE,
+        *ports.PRICES,
+        *parts.PRICES,
     ),
     products=(
         Product("PRD-PRO14", "Orvane Pro 14"),
@@ -264,14 +280,22 @@ ORVANE = TenantData(
         BomLine("PRD-PRO14", "CMP-P1", 1),
         BomLine("PRD-PRO14", "CMP-BAT", 1),
         BomLine("PRD-PRO14", "CMP-SCR", 1),
+        BomLine("PRD-PRO14", "CMP-CAM", 1),
+        BomLine("PRD-PRO14", "CMP-SPK", 1),
+        BomLine("PRD-PRO14", "CMP-CHS", 1),
+        BomLine("PRD-PRO14", "CMP-KEY", 1),
+        BomLine("PRD-PRO14", "CMP-HNG", 1),
+        BomLine("PRD-PRO14", "CMP-USB", 1),
         BomLine("PRD-GO11", "CMP-E2", 1),
         BomLine("PRD-GO11", "CMP-BAT", 1),
     ),
     stock_levels=(
-        StockLevel("CMP-P1", "Rotterdam", 4_200, 600),
-        StockLevel("CMP-E2", "Rotterdam", 18_000, 300),
-        StockLevel("CMP-BAT", "Rotterdam", 27_000, 900),
-        StockLevel("CMP-SCR", "Rotterdam", 6_000, 600),
+        StockLevel("CMP-P1", "Rotterdam", 4200, 600),
+        StockLevel("CMP-E2", "Rotterdam", 18000, 300),
+        StockLevel("CMP-BAT", "Rotterdam", 27000, 900),
+        StockLevel("CMP-SCR", "Rotterdam", 6000, 600),
+        *ports.STOCK,
+        *parts.STOCK,
     ),
     purchase_orders=(
         PurchaseOrder("PO-5001", "KP-1", 12_600, date(2024, 4, 24)),
@@ -294,5 +318,12 @@ ORVANE = TenantData(
             "CO-1005", "Larkfield Schools", "PRD-GO11", 1_200, date(2024, 4, 18)
         ),
     ),
-    documents=_CONTRACTS + _AUDITS + _OTHER_DOCUMENTS + _CONFLICTING_NOTICES,
+    documents=_CONTRACTS
+    + _AUDITS
+    + _OTHER_DOCUMENTS
+    + _CONFLICTING_NOTICES
+    + ports.DOCUMENTS
+    + parts.DOCUMENTS,
+    shipments=ports.SHIPMENTS,
+    freight_options=ports.FREIGHT + parts.FREIGHT,
 )

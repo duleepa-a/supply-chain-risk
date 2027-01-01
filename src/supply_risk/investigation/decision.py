@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from supply_risk.investigation.models import Disruption, Outcome
+from supply_risk.investigation.models import Disruption, Kind, Outcome
 
 Facts = dict[str, Any]
 
@@ -10,8 +10,10 @@ Facts = dict[str, Any]
 def missing_checks(disruption: Disruption, facts: Facts) -> list[str]:
     """Return the checks that must happen before an outcome is trusted."""
     gaps = []
+    is_port = disruption.kind is Kind.PORT
     if not facts.get("traced"):
-        gaps.append(f"Trace the impact of {disruption.company}")
+        first = "Find shipments through" if is_port else "Trace the impact of"
+        gaps.append(f"{first} {disruption.company}")
     if not facts.get("notices_read"):
         gaps.append(f"Read notices from {disruption.company}")
     if not facts.get("traced"):
@@ -22,9 +24,23 @@ def missing_checks(disruption: Disruption, facts: Facts) -> list[str]:
     for component in sorted(set(exposed.values()) - set(stock)):
         gaps.append(f"Check stock cover of {component}")
 
-    for component in short_components(disruption, facts):
-        parts = sorted(p for p, c in exposed.items() if c == component)
-        for part in parts:
+    short = short_components(disruption, facts)
+    needed = (
+        _held_shipments(facts, short)
+        if is_port
+        else _replacement_checks(facts, short, gaps)
+    )
+    for reference in needed:
+        if reference not in facts.get("freight", {}):
+            gaps.append(f"Check shipping options of {reference}")
+    return list(dict.fromkeys(gaps))
+
+
+def _replacement_checks(facts: Facts, short: list[str], gaps: list[str]) -> list[str]:
+    """Add missing substitute checks and return the usable replacements."""
+    exposed = facts.get("exposed", {})
+    for component in short:
+        for part in sorted(p for p, c in exposed.items() if c == component):
             found = facts.get("substitutes", {}).get(part)
             if found is None:
                 gaps.append(f"Find approved substitutes for {part}")
@@ -32,7 +48,20 @@ def missing_checks(disruption: Disruption, facts: Facts) -> list[str]:
             for candidate in found:
                 if candidate not in facts.get("candidates", {}):
                     gaps.append(f"Check candidate {candidate}")
-    return list(dict.fromkeys(gaps))
+    return [
+        part
+        for part, reasons in assess_candidates(facts).items()
+        if not reasons and facts["candidates"][part]["component"] in short
+    ]
+
+
+def _held_shipments(facts: Facts, components: list[str]) -> list[str]:
+    """Return the held shipments carrying any of the components."""
+    return sorted(
+        shipment_id
+        for shipment_id, item in facts.get("shipments", {}).items()
+        if item["status"] == "held" and item["component_id"] in components
+    )
 
 
 def assess_candidates(facts: Facts) -> dict[str, list[str]]:
@@ -65,15 +94,56 @@ def short_components(
 ) -> list[str]:
     """Return affected components that run out before supply returns.
 
-    Without a number of days, the longest claimed delay is assumed.
+    Without a number of days, the longest claimed delay is assumed. A held
+    shipment still has to travel after its port reopens.
     """
+    # A notice that work continues counts only if none states a delay.
+    if facts.get("operating") and not facts.get("notice_days"):
+        return []
     delay = days or delays(disruption, facts)[-1]
     stock = facts.get("stock", {})
     return sorted(
         component
         for component in set(facts.get("exposed", {}).values())
-        if component in stock and stock[component]["days_cover"] < delay
+        if component in stock
+        and stock[component]["days_cover"]
+        < delay + _travel_days(disruption, facts, component)
     )
+
+
+def _travel_days(disruption: Disruption, facts: Facts, component: str) -> int:
+    """Return the days a held shipment needs once released."""
+    if disruption.kind is not Kind.PORT:
+        return 0
+    return max(
+        (
+            facts["shipments"][shipment_id]["transit_days"]
+            for shipment_id in _held_shipments(facts, [component])
+        ),
+        default=0,
+    )
+
+
+def freight_plan(facts: Facts, recommended: list[str]) -> list[dict[str, Any]]:
+    """Return how each recommendation would travel and any gap in supply.
+
+    A recommendation is a freight option ID or a replacement part code.
+    """
+    plan = []
+    for reference, options in sorted(facts.get("freight", {}).items()):
+        shipment = facts.get("shipments", {}).get(reference)
+        candidate = facts.get("candidates", {}).get(reference)
+        chosen = next((o for o in options if o["id"] in recommended), None)
+        if chosen is None and reference in recommended and options:
+            chosen = options[0]
+        source = shipment or candidate
+        if chosen is None or source is None:
+            continue
+        component = shipment["component_id"] if shipment else candidate["component"]
+        cover = facts.get("stock", {}).get(component, {}).get("days_cover")
+        gap = None if cover is None else max(0, chosen["transit_days"] - cover)
+        plan.append(chosen | {"gap_days": gap})
+    return plan
 
 
 def duration_cases(disruption: Disruption, facts: Facts) -> list[dict[str, Any]]:
@@ -125,8 +195,28 @@ def _decide_for(
     if not short:
         return Outcome.MONITOR, []
 
+    if disruption.kind is Kind.PORT:
+        return _decide_reroute(facts, short)
+
     usable = [p for p, reasons in assess_candidates(facts).items() if not reasons]
     covered = {facts["candidates"][part]["component"] for part in usable}
     if set(short) <= covered:
         return Outcome.ACT, usable
     return Outcome.NEEDS_INFORMATION, usable
+
+
+def _decide_reroute(facts: Facts, short: list[str]) -> tuple[Outcome, list[str]]:
+    """Choose the cheapest option that lands before stock runs out."""
+    chosen: list[str] = []
+    for shipment_id in _held_shipments(facts, short):
+        component = facts["shipments"][shipment_id]["component_id"]
+        cover = facts["stock"][component]["days_cover"]
+        in_time = [
+            option
+            for option in facts.get("freight", {}).get(shipment_id, [])
+            if option["transit_days"] <= cover
+        ]
+        if not in_time:
+            return Outcome.NEEDS_INFORMATION, sorted(chosen)
+        chosen.append(min(in_time, key=lambda option: option["cost_usd"])["id"])
+    return Outcome.ACT, sorted(chosen)

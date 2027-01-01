@@ -8,8 +8,10 @@ from supply_risk.domain.records import (
     BomLine,
     Component,
     CustomerOrder,
+    FreightOption,
     Product,
     PurchaseOrder,
+    Shipment,
     StockLevel,
     Supplier,
     SupplierPart,
@@ -36,6 +38,8 @@ class TenantData:
     purchase_orders: tuple[PurchaseOrder, ...]
     customer_orders: tuple[CustomerOrder, ...]
     documents: tuple[Document, ...]
+    shipments: tuple[Shipment, ...] = ()
+    freight_options: tuple[FreightOption, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
